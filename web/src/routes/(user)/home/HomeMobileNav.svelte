@@ -8,6 +8,7 @@
     mdiPlayBoxMultiple,
     mdiPlayBoxMultipleOutline,
     mdiPlayCircleOutline,
+    mdiStar,
     mdiStarOutline,
   } from '@mdi/js';
   import type { HubModel } from './model.svelte.ts';
@@ -76,10 +77,18 @@
     </button>
 
     <a
-      href={Route.favorites()}
-      class="flex min-w-0 flex-col items-center justify-center gap-0.5 text-[11px] text-zinc-400 transition hover:text-white"
+      href="{Route.hub()}?view=favorites"
+      onclick={(event) => {
+        event.preventDefault();
+        hub.navigate('favorites');
+      }}
+      aria-current={hub.view === 'favorites' ? 'page' : undefined}
+      class={[
+        'flex min-w-0 flex-col items-center justify-center gap-0.5 text-[11px] transition',
+        hub.view === 'favorites' ? 'font-medium text-teal-300' : 'text-zinc-400 hover:text-white',
+      ]}
     >
-      <Icon icon={mdiStarOutline} size="1.3rem" aria-hidden />
+      <Icon icon={hub.view === 'favorites' ? mdiStar : mdiStarOutline} size="1.3rem" aria-hidden />
       <span class="truncate">收藏</span>
     </a>
   </div>

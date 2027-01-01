@@ -1,7 +1,13 @@
 import { OpenQueryParam, QueryParameter } from '#lib/constants.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import PeopleFilterModal from '#lib/modals/PeopleFilterModal.svelte';
+import { getApiKeysQuery } from '#lib/queries/api-key.query.ts';
+import { queryClient } from '#lib/queries/client.ts';
+import { searchPasskeysQuery } from '#lib/queries/passkey.query.ts';
+import { getSessionsQuery } from '#lib/queries/session.query.ts';
 import { Route } from '#lib/route.ts';
+import { authenticate } from '#lib/utils/auth.ts';
+import { getFormatter } from '#lib/utils/i18n.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
 import {
@@ -16,7 +22,40 @@ import { expect, vi } from 'vitest';
 import { render as renderModal } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import Page from './+page.svelte';
-import { load } from './+page.ts';
+import { load as redirectLoad } from './+page.ts';
+import LegacySettings from './LegacySettings.fixture.svelte';
+
+const load = async ({ url }: { url: URL }) => {
+  await authenticate(url);
+
+  const [$t] = await Promise.all([
+    getFormatter(),
+    queryClient.query(getApiKeysQuery()),
+    queryClient.query(getSessionsQuery()),
+    queryClient.query(searchPasskeysQuery()),
+  ]);
+
+  return {
+    meta: {
+      title: $t('settings'),
+    },
+  };
+};
+
+test('redirects authenticated users to home settings view', async ({ router, render }) => {
+  await router.goto(Route.userSettings());
+
+  await expect(render(Page, redirectLoad)).rejects.toThrow(`redirected to ${Route.hub()}?view=settings`);
+});
+
+test('redirects unauthenticated users to login before settings redirect', async ({ router, render }) => {
+  document.cookie = 'immich_is_authenticated=; max-age=0';
+  await router.goto(Route.userSettings());
+
+  await expect(render(Page, redirectLoad)).rejects.toThrow(
+    `redirected to ${Route.login({ continue: Route.userSettings() })}`,
+  );
+});
 
 test('links to the OAuth account management page', async ({ data, router, render, app }) => {
   data.user.oauthId = 'oauth-user';
@@ -24,7 +63,7 @@ test('links to the OAuth account management page', async ({ data, router, render
   data.userConfig.oauth.accountManagementUrl = 'https://idp.example/account';
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.OAUTH }));
 
-  await render(Page, load);
+  await render(LegacySettings, load);
 
   await expect.element(app.settings.manageOauthAccountLink).toHaveAttribute('href', 'https://idp.example/account');
 });
@@ -33,7 +72,7 @@ test('rotates an api key', async ({ data, router, render, settle, api, app }) =>
   const apiKey = factory.apiKey({ name: 'CLI' });
   data.addApiKeys(apiKey);
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('api_keys').click();
 
   await app.settings.rotateApiKeyButton.click();
@@ -54,7 +93,7 @@ test('deletes an api key', async ({ data, router, render, settle, api, app }) =>
   const apiKey = factory.apiKey({ name: 'CLI' });
   data.addApiKeys(apiKey);
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('api_keys').click();
 
   await app.settings.deleteApiKeyButton.click();
@@ -74,7 +113,7 @@ test('deletes a passkey', async ({ data, router, render, settle, api, app }) => 
   const passkey = factory.passkey({ name: 'Laptop' });
   data.addPasskeys(passkey);
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('passkeys').click();
 
   await app.settings.deletePasskeyButton.click();
@@ -94,7 +133,7 @@ test('logs out a device', async ({ data, router, render, settle, api, app }) => 
   const other = factory.session({ deviceOS: 'iOS' });
   data.addSessions([factory.session({ current: true }), other]);
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('authorized_devices').click();
 
   await app.settings.logOutDeviceButton.click();
@@ -113,7 +152,7 @@ test('logs out a device', async ({ data, router, render, settle, api, app }) => 
 test('logs out all devices', async ({ data, router, render, settle, api, app }) => {
   data.addSessions([factory.session({ current: true }), factory.session()]);
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('authorized_devices').click();
 
   await app.settings.logOutAllDevicesButton.click();
@@ -132,7 +171,7 @@ test('logs out all devices', async ({ data, router, render, settle, api, app }) 
 test('offers to set up a PIN code when none is set', async ({ router, render, settle, app }) => {
   await router.goto(`${Route.userSettings()}?isOpen=user-pin-code-settings`);
 
-  await render(Page, load);
+  await render(LegacySettings, load);
   await settle();
 
   await expect.element(app.settings.pinCodeTitle('setup_pin_code')).toBeVisible();
@@ -142,7 +181,7 @@ test('offers to change the PIN code when one is set', async ({ data, router, ren
   data.setAuthStatus({ pinCode: true });
   await router.goto(`${Route.userSettings()}?isOpen=user-pin-code-settings`);
 
-  await render(Page, load);
+  await render(LegacySettings, load);
   await settle();
 
   await expect.element(app.settings.pinCodeTitle('change_pin_code')).toBeVisible();
@@ -151,7 +190,7 @@ test('offers to change the PIN code when one is set', async ({ data, router, ren
 test('changes the PIN code', async ({ data, router, render, settle, api, app }) => {
   data.setAuthStatus({ pinCode: true });
   await router.goto(`${Route.userSettings()}?isOpen=user-pin-code-settings`);
-  await render(Page, load);
+  await render(LegacySettings, load);
   await settle();
 
   await app.auth.input('current_pin_code').click();
@@ -169,7 +208,7 @@ test('changes the PIN code', async ({ data, router, render, settle, api, app }) 
 test('resets the PIN code with the account password', async ({ data, router, render, settle, api, app }) => {
   data.setAuthStatus({ pinCode: true });
   await router.goto(`${Route.userSettings()}?isOpen=user-pin-code-settings`);
-  await render(Page, load);
+  await render(LegacySettings, load);
   await settle();
 
   await app.settings.forgotPinCodeButton.click();
@@ -185,7 +224,7 @@ test('unlinks the OAuth account', async ({ data, router, render, settle, api, ap
   data.user.oauthId = 'oauth-user';
   data.userConfig.oauth.enabled = true;
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.OAUTH }));
-  await render(Page, load);
+  await render(LegacySettings, load);
 
   await app.settings.unlinkOauthButton.click();
   await settle();
@@ -201,7 +240,7 @@ test('links the OAuth account from the callback url', async ({ data, router, ren
 
   try {
     await router.goto(Route.userSettings());
-    await render(Page, load);
+    await render(LegacySettings, load);
     await settle();
 
     expect(api.linkOAuthAccount).toHaveBeenCalledWith({ body: { url: location.href } });
@@ -216,7 +255,7 @@ test('adds a partner', async ({ data, router, render, settle, api, app }) => {
   const user = factory.user({ name: 'Alice' });
   data.addUsers(user);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('partners').click();
 
   await app.settings.partners.addButton.click();
@@ -232,7 +271,7 @@ test('removes a partner', async ({ data, router, render, settle, api, app }) => 
   const partner = factory.partner({ name: 'Alice' });
   data.addPartners(PartnerDirection.SharedBy, partner);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('partners').click();
 
   await app.settings.partners.removeButton.click();
@@ -259,7 +298,7 @@ test('adds the remaining partners when one fails', async ({ data, router, render
         : { status: 201, json: data.createPartner(body.sharedWithId) },
   });
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('partners').click();
 
   await app.settings.partners.addButton.click();
@@ -278,7 +317,7 @@ test('shows a mutual partner as shared both ways', async ({ data, router, render
   const partner = factory.partner({ name: 'Alice' });
   data.addPartners(PartnerDirection.SharedBy, partner).addPartners(PartnerDirection.SharedWith, partner);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('partners').click();
 
   await expect.element(app.settings.partners.removeButton).toBeVisible();
@@ -289,7 +328,7 @@ test('shows a partner in the timeline', async ({ data, router, render, settle, a
   const partner = factory.partner({ name: 'Alice', inTimeline: false });
   data.addPartners(PartnerDirection.SharedWith, partner);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('partners').click();
 
   await app.settings.partners.showInTimelineSwitch.click();
@@ -302,7 +341,7 @@ test('requests to add a user to the cluster group', async ({ data, router, rende
   const user = factory.user({ name: 'Alice' });
   data.addUsers(user);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('people_cluster_group').click();
 
   await app.settings.clusterGroup.addUserButton.click();
@@ -321,7 +360,7 @@ test('accepts a cluster group request', async ({ data, router, render, settle, a
   const request = factory.clusterGroupRequest({ userId: data.user.id });
   data.addClusterGroupRequests(request);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('people_cluster_group').click();
 
   await app.settings.clusterGroup.viewGroupButton.click();
@@ -348,7 +387,7 @@ test('offers the new cluster group users after accepting a request', async ({
   const request = factory.clusterGroupRequest({ clusterGroupId: groupId, userId: data.user.id });
   data.addClusterGroupRequests(request);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('people_cluster_group').click();
   await expect.element(app.settings.clusterGroup.leaveButton).toBeVisible();
 
@@ -369,7 +408,7 @@ test('declines a cluster group request', async ({ data, router, render, settle, 
   const request = factory.clusterGroupRequest({ userId: data.user.id });
   data.addClusterGroupRequests(request);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('people_cluster_group').click();
 
   await app.settings.clusterGroup.viewGroupButton.click();
@@ -386,7 +425,7 @@ test('cancels a sent cluster group request', async ({ data, router, render, sett
   const request = factory.clusterGroupRequest({ clusterGroupId: data.user.clusterGroupId, userId: user.id });
   data.addUsers(user).addClusterGroupRequests(request);
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('people_cluster_group').click();
 
   await app.settings.clusterGroup.cancelRequestButton.click();
@@ -400,7 +439,7 @@ test('leaves the cluster group', async ({ data, router, render, settle, api, app
   const clusterGroupId = data.user.clusterGroupId;
   data.addUsers({ name: 'Alice', clusterGroupId });
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('people_cluster_group').click();
 
   await app.settings.clusterGroup.leaveButton.click();
@@ -426,7 +465,7 @@ test('leaves the cluster group', async ({ data, router, render, settle, api, app
 
 test('reruns facial recognition for the cluster group', async ({ data, router, render, settle, api, app }) => {
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.SHARING }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('people_cluster_group').click();
 
   await app.settings.clusterGroup.facialRecognitionButton.click();
@@ -444,7 +483,7 @@ test('reruns facial recognition for the cluster group', async ({ data, router, r
 
 test('saves the profile', async ({ router, render, settle, api, app }) => {
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('account').click();
 
   await app.settings.input('name').fill('Alice');
@@ -461,7 +500,7 @@ test('keeps the edited profile when saving fails', async ({ data, router, render
   data.user.name = 'Alice';
   api.on({ updateMyUser: () => ({ status: 400, json: { message: 'Email already in use', statusCode: 400 } }) });
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('account').click();
 
   await app.settings.input('email').fill('taken@immich.cloud');
@@ -476,7 +515,7 @@ test('keeps the edited profile when saving fails', async ({ data, router, render
 
 test('saves the download settings', async ({ router, render, settle, api, app }) => {
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('download_settings').click();
 
   await app.settings.numberInput.fill('8');
@@ -493,7 +532,7 @@ test('saves the download settings', async ({ router, render, settle, api, app })
 test('keeps the download settings when saving fails', async ({ router, render, settle, api, app, logger }) => {
   api.on({ updateMyPreferences: () => ({ status: 500, json: { message: 'Server error', statusCode: 500 } }) });
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('download_settings').click();
 
   await app.settings.numberInput.fill('8');
@@ -510,7 +549,7 @@ test('keeps the download settings when saving fails', async ({ router, render, s
 
 test('saves the feature settings', async ({ router, render, settle, api, app }) => {
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('features').click();
   await app.settings.section('rating').click();
 
@@ -537,7 +576,7 @@ test('saves the feature settings', async ({ router, render, settle, api, app }) 
 test('keeps the feature settings when saving fails', async ({ router, render, settle, api, app, logger }) => {
   api.on({ updateMyPreferences: () => ({ status: 500, json: { message: 'Server error', statusCode: 500 } }) });
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('features').click();
   await app.settings.section('rating').click();
 
@@ -555,7 +594,7 @@ test('keeps the feature settings when saving fails', async ({ router, render, se
 
 test('saves the notification settings', async ({ router, render, settle, api, app }) => {
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('notifications ').click();
 
   await app.settings.switch('enable').click();
@@ -581,7 +620,7 @@ test('saves the notification settings', async ({ router, render, settle, api, ap
 test('keeps the notification settings when saving fails', async ({ router, render, settle, api, app, logger }) => {
   api.on({ updateMyPreferences: () => ({ status: 500, json: { message: 'Server error', statusCode: 500 } }) });
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('notifications ').click();
 
   await app.settings.switch('enable').click();
@@ -608,7 +647,7 @@ test('keeps the notification settings when saving fails', async ({ router, rende
 
 test('changes the password', async ({ router, render, settle, api, app }) => {
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('password').click();
 
   await app.settings.input('password').fill('old-password');
@@ -628,7 +667,7 @@ test('changes the password', async ({ router, render, settle, api, app }) => {
 test('keeps the password form when changing fails', async ({ router, render, settle, api, app, logger }) => {
   api.on({ changePassword: () => ({ status: 400, json: { message: 'Wrong password', statusCode: 400 } }) });
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
   await app.settings.section('password').click();
 
   await app.settings.input('password').fill('wrong-password');
@@ -654,7 +693,7 @@ test('shows the usage statistics', async ({ data, router, render, settle, api, a
     factory.asset({ isTrashed: true }),
   ]);
   await router.goto(Route.userSettings());
-  await render(Page, load);
+  await render(LegacySettings, load);
 
   await app.settings.section('user_usage_stats').click();
   await settle();
@@ -678,7 +717,7 @@ const serverKey = 'IMSV-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH';
 test('removes the individual product key', async ({ data, router, render, settle, api, app }) => {
   data.user.license = factory.license();
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.PURCHASE_SETTINGS }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await settle();
 
   await app.settings.purchase.removeKeyButton.click();
@@ -699,7 +738,7 @@ test('removes the individual product key', async ({ data, router, render, settle
 test('removes the server product key', async ({ data, router, render, settle, api, app }) => {
   data.setServerLicense({ licenseKey: serverKey, activationKey: 'activation-key' });
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.PURCHASE_SETTINGS }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await settle();
 
   await app.settings.purchase.removeKeyButton.click();
@@ -721,7 +760,7 @@ test('shows when the server license was activated', async ({ data, router, rende
   data.setServerLicense({ licenseKey: serverKey, activationKey: 'activation-key' });
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.PURCHASE_SETTINGS }));
 
-  await render(Page, load);
+  await render(LegacySettings, load);
 
   await expect.element(app.settings.purchase.activatedTime).toBeVisible();
   await expect.element(app.settings.purchase.serverActivated).not.toBeInTheDocument();
@@ -731,7 +770,7 @@ test('shows the server as licensed when it has no license details', async ({ dat
   data.aboutInfo.licensed = true;
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.PURCHASE_SETTINGS }));
 
-  await render(Page, load);
+  await render(LegacySettings, load);
 
   await expect.element(app.settings.purchase.serverActivated).toBeVisible();
   expect(api.getServerLicense).toHaveBeenCalled();
@@ -741,7 +780,7 @@ test('shows the server as licensed when it has no license details', async ({ dat
 test('shows the supporter badge', async ({ data, router, render, settle, api, app }) => {
   data.user.license = factory.license();
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.PURCHASE_SETTINGS }));
-  await render(Page, load);
+  await render(LegacySettings, load);
   await settle();
 
   await app.settings.switch('show_supporter_badge').click();
@@ -758,7 +797,7 @@ test('shows an error when linking the OAuth account fails', async ({ data, route
 
   try {
     await router.goto(Route.userSettings());
-    await render(Page, load);
+    await render(LegacySettings, load);
     await settle();
 
     expect(api.linkOAuthAccount).toHaveBeenCalled();
@@ -782,7 +821,7 @@ test('keeps the OAuth account linked when unlinking fails', async ({
   data.userConfig.oauth.enabled = true;
   api.on({ unlinkOAuthAccount: () => ({ status: 400, json: { message: 'Bad request', statusCode: 400 } }) });
   await router.goto(Route.userSettings({ isOpen: OpenQueryParam.OAUTH }));
-  await render(Page, load);
+  await render(LegacySettings, load);
 
   await app.settings.unlinkOauthButton.click();
   await settle();

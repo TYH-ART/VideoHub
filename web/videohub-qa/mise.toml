@@ -6,3 +6,9 @@ run = "node ./native.mjs"
 
 [tasks.home]
 run = "node ./home.mjs"
+
+[tasks.compact]
+run = "node ./compact.mjs"
+
+[tasks.full]
+run = "node ./full.mjs"

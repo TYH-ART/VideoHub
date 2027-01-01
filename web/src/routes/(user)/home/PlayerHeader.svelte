@@ -20,16 +20,18 @@
     clip: Clip;
     index: number;
     total: number;
+    isQueue: boolean;
+    canPrev: boolean;
+    canNext: boolean;
     onClose: () => void;
     onStep: (direction: 'next' | 'prev') => void;
     onJumpAuthor: (author: string) => void;
   }
 
-  let { hub, clip, index, total, onClose, onStep, onJumpAuthor }: Props = $props();
+  let { hub, clip, index, total, isQueue, canPrev, canNext, onClose, onStep, onJumpAuthor }: Props = $props();
 
   const sourceMeta = $derived(getPlayerSourceMeta(clip.source));
   const preferenceLevel = $derived(hub.preference(clip));
-  const canStep = $derived(total > 1);
 
   function toggleLike() {
     hub.setPreference(clip, preferenceLevel === 1 ? 0 : 1);
@@ -91,9 +93,14 @@
     {#if total > 0}
       <span
         data-testid="player-counter"
-        class="hidden rounded-full border border-white/10 bg-white/6 px-2.5 py-1 text-xs font-medium text-white/70 tabular-nums sm:inline-flex"
+        class={[
+          'hidden rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums sm:inline-flex',
+          isQueue
+            ? 'border-teal-400/40 bg-teal-400/15 text-teal-200'
+            : 'border-white/10 bg-white/6 text-white/70',
+        ]}
       >
-        {index + 1} / {total}
+        {isQueue ? `队列 ${index + 1} / ${total}` : `${index + 1} / ${total}`}
       </span>
     {/if}
 
@@ -101,8 +108,8 @@
       <button
         type="button"
         data-testid="player-prev"
-        aria-label="上一条同来源视频"
-        disabled={!canStep}
+        aria-label={isQueue ? '上一条队列视频' : '上一条同来源视频'}
+        disabled={!canPrev}
         onclick={() => onStep('prev')}
         class="flex size-8 items-center justify-center rounded-full border border-white/12 bg-white/6 text-white/85 transition hover:border-teal-400/50 hover:text-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
       >
@@ -111,8 +118,8 @@
       <button
         type="button"
         data-testid="player-next"
-        aria-label="下一条同来源视频"
-        disabled={!canStep}
+        aria-label={isQueue ? '下一条队列视频' : '下一条同来源视频'}
+        disabled={!canNext}
         onclick={() => onStep('next')}
         class="flex size-8 items-center justify-center rounded-full border border-white/12 bg-white/6 text-white/85 transition hover:border-teal-400/50 hover:text-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
       >

@@ -454,14 +454,18 @@ function attachGuards(context, page, baseUrl, blockedOrigins, pageErrors) {
   });
 }
 
-async function assertBrandAndTitle(page, phase) {
+async function assertHomeBrandAndTitle(page, phase) {
+  await page.locator('header').filter({ hasText: 'VideoHub' }).first().waitFor({ state: 'visible', timeout: 15_000 });
   const title = await page.title();
   if (!title.includes('VideoHub') || title.includes('Immich')) {
     throw new Error(`Unexpected document title during ${phase}: "${title}".`);
   }
-  const navbarText = await page.locator('#dashboard-navbar').innerText();
-  if (!navbarText.includes('VideoHub')) {
-    throw new Error(`Expected VideoHub brand in header during ${phase}.`);
+}
+
+async function assertVideoHubNoPhotosNav(page, phase) {
+  const photosLinkCount = await page.locator('[data-testid="videohub-root"] a[href="/photos"]').count();
+  if (photosLinkCount > 0) {
+    throw new Error(`Expected no /photos navigation link inside /videohub during ${phase}.`);
   }
 }
 
@@ -497,45 +501,38 @@ async function run() {
 
     await loginWithCredentials(desktopContext, desktopPage, baseUrl, credentials);
 
-    await desktopPage.goto(`${baseUrl}/photos`, { waitUntil: 'domcontentloaded' });
-    await desktopPage.waitForURL((url) => url.pathname === '/photos', { timeout: 15_000 });
-    await desktopPage.locator('#dashboard-navbar').waitFor({ state: 'visible' });
-    await desktopPage.locator('#sidebar').waitFor({ state: 'visible' });
-    await desktopPage.locator('main').waitFor({ state: 'visible' });
+    await desktopPage.goto(`${baseUrl}/home`, { waitUntil: 'domcontentloaded' });
+    await desktopPage.waitForURL((url) => url.pathname === '/home', { timeout: 15_000 });
+    await assertHomeBrandAndTitle(desktopPage, 'desktop-home');
 
-    await assertBrandAndTitle(desktopPage, 'desktop-photos');
+    const desktopSidebar = desktopPage.locator('aside[aria-label="侧边导航"]');
+    await desktopSidebar.waitFor({ state: 'visible', timeout: 10_000 });
 
-    const albumsLink = desktopPage.locator('#sidebar a[href="/albums"]').first();
-    await albumsLink.waitFor({ state: 'visible' });
-    const sidebarVideoHubLink = desktopPage.locator('#sidebar a[href="/videohub"]').first();
-    await sidebarVideoHubLink.waitFor({ state: 'visible' });
+    const sidebarVideoHubLink = desktopSidebar.locator('a[href="/videohub"]').first();
+    await sidebarVideoHubLink.waitFor({ state: 'visible', timeout: 8000 });
     const sidebarEntryText = (await sidebarVideoHubLink.innerText()).trim();
     if (!sidebarEntryText.includes('刷视频')) {
       throw new Error(`Expected sidebar /videohub entry text to include 刷视频, got "${sidebarEntryText}".`);
     }
-
-    await sleep(2000);
-    await desktopPage.screenshot({ path: path.join(shotsDir, 'desktop-photos.png') });
-
-    await albumsLink.click();
-    await desktopPage.waitForURL((url) => url.pathname === '/albums', { timeout: 12_000 });
-    await desktopPage.locator('main').waitFor({ state: 'visible' });
-
-    await desktopPage.locator('#sidebar a[href="/photos"]').first().click();
-    await desktopPage.waitForURL((url) => url.pathname === '/photos', { timeout: 12_000 });
-    await desktopPage.locator('main').waitFor({ state: 'visible' });
 
     await sidebarVideoHubLink.click();
     await desktopPage.waitForURL((url) => url.pathname === '/videohub', { timeout: 15_000 });
     await desktopPage.locator('[data-testid="videohub-root"]').waitFor({ state: 'visible' });
 
     const desktopTitle = await desktopPage.title();
-    if (!desktopTitle.includes('VideoHub')) {
-      throw new Error(`Expected VideoHub in desktop /videohub title, got "${desktopTitle}".`);
+    if (!desktopTitle.includes('VideoHub') || desktopTitle.includes('Immich')) {
+      throw new Error(`Unexpected document title on desktop /videohub: "${desktopTitle}".`);
     }
 
+    await assertVideoHubNoPhotosNav(desktopPage, 'desktop-videohub');
     const desktopVideo = await waitForPlayingOriginalVideo(desktopPage, baseUrl, 'desktop-videohub');
     await desktopPage.screenshot({ path: path.join(shotsDir, 'desktop-videohub.png') });
+
+    const desktopBackHome = desktopPage.locator('[data-testid="videohub-root"] [data-testid="back-home"]').first();
+    await desktopBackHome.waitFor({ state: 'visible', timeout: 8000 });
+    await desktopBackHome.click();
+    await desktopPage.waitForURL((url) => url.pathname === '/home', { timeout: 12_000 });
+    await assertHomeBrandAndTitle(desktopPage, 'desktop-return-home');
 
     const storageState = await desktopContext.storageState();
     await desktopContext.close();
@@ -554,28 +551,24 @@ async function run() {
     activePageForFailure = mobilePage;
     await attachGuards(mobileContext, mobilePage, baseUrl, blockedOrigins, pageErrors);
 
-    await mobilePage.goto(`${baseUrl}/photos`, { waitUntil: 'domcontentloaded' });
-    await mobilePage.waitForURL((url) => url.pathname === '/photos', { timeout: 15_000 });
-    await mobilePage.locator('#dashboard-navbar').waitFor({ state: 'visible' });
-    await mobilePage.locator('main').waitFor({ state: 'visible' });
+    await mobilePage.goto(`${baseUrl}/home`, { waitUntil: 'domcontentloaded' });
+    await mobilePage.waitForURL((url) => url.pathname === '/home', { timeout: 15_000 });
+    await assertHomeBrandAndTitle(mobilePage, 'mobile-home');
 
-    const mobilePhotosTitle = await mobilePage.title();
-    if (!mobilePhotosTitle.includes('VideoHub') || mobilePhotosTitle.includes('Immich')) {
-      throw new Error(`Unexpected document title on mobile /photos: "${mobilePhotosTitle}".`);
-    }
-
-    const mobileNavEntry = await findVisibleLocator(mobilePage.locator('#dashboard-navbar a[href="/videohub"]'), MOBILE_VIEWPORT);
+    await mobilePage.locator('nav[aria-label="手机底栏"]').waitFor({ state: 'visible', timeout: 10_000 });
+    const mobileNavEntry = await findVisibleLocator(
+      mobilePage.locator('nav[aria-label="手机底栏"] a[href="/videohub"]'),
+      MOBILE_VIEWPORT,
+    );
     if (!mobileNavEntry) {
-      throw new Error('Visible mobile /videohub navigation entry not found in header.');
+      throw new Error('Visible mobile /videohub navigation entry not found in bottom nav.');
     }
-
-    await sleep(2000);
-    await mobilePage.screenshot({ path: path.join(shotsDir, 'mobile-photos.png') });
 
     await mobileNavEntry.locator.click();
     await mobilePage.waitForURL((url) => url.pathname === '/videohub', { timeout: 15_000 });
     await mobilePage.locator('[data-testid="videohub-root"]').waitFor({ state: 'visible' });
 
+    await assertVideoHubNoPhotosNav(mobilePage, 'mobile-videohub');
     const initialMobileVideo = await waitForPlayingOriginalVideo(mobilePage, baseUrl, 'mobile-videohub');
     await mobilePage.screenshot({ path: path.join(shotsDir, 'mobile-videohub.png') });
 
@@ -606,17 +599,16 @@ async function run() {
     await verifySliderSeek(mobilePage, cdp, initialMobileVideo.src);
     await verifyFavoriteToggle(mobilePage);
 
-    const backPhotosMatch = await findVisibleLocator(
-      mobilePage.locator('[data-testid="videohub-root"] a[href="/photos"]'),
+    const backHomeMatch = await findVisibleLocator(
+      mobilePage.locator('[data-testid="videohub-root"] [data-testid="back-home"]'),
       MOBILE_VIEWPORT,
     );
-    if (!backPhotosMatch) {
-      throw new Error('Visible back-to-/photos entry not found on mobile VideoHub page.');
+    if (!backHomeMatch) {
+      throw new Error('Visible back-home entry not found on mobile VideoHub page.');
     }
-    await backPhotosMatch.locator.click();
-    await mobilePage.waitForURL((url) => url.pathname === '/photos', { timeout: 12_000 });
-    await mobilePage.locator('#dashboard-navbar').waitFor({ state: 'visible' });
-    await mobilePage.locator('main').waitFor({ state: 'visible' });
+    await backHomeMatch.locator.click();
+    await mobilePage.waitForURL((url) => url.pathname === '/home', { timeout: 12_000 });
+    await assertHomeBrandAndTitle(mobilePage, 'mobile-return-home');
 
     if (blockedOrigins.length > 0) {
       throw new Error(`Blocked unexpected external requests: ${Array.from(new Set(blockedOrigins)).join(', ')}`);
@@ -633,7 +625,7 @@ async function run() {
         touchSwipeUpAndDownTested: true,
         sliderSeekTested: true,
         favoriteToggleTested: true,
-        returnedToPhotos: true,
+        returnedToHome: true,
         pageErrors: 0,
       }),
     );

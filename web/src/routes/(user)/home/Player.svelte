@@ -6,8 +6,7 @@
   import PlayerStage from './PlayerStage.svelte';
   import {
     formatPlayerDuration,
-    getAdjacentSameSourceClip,
-    getSameSourcePosition,
+    getPlayerQueueState,
   } from './player-utils.ts';
 
   interface Props {
@@ -17,8 +16,11 @@
   let { hub }: Props = $props();
 
   const clip = $derived(hub.selected);
-  const position = $derived(clip ? getSameSourcePosition(hub.clips, clip) : { index: 0, total: 0 });
-  const canStep = $derived(position.total > 1);
+  const queueState = $derived(clip ? getPlayerQueueState(hub.clips, hub.queue, clip) : null);
+  const isQueue = $derived(queueState?.isQueue ?? false);
+  const canPrev = $derived(queueState?.canPrev ?? false);
+  const canNext = $derived(queueState?.canNext ?? false);
+  const canStepAny = $derived(canPrev || canNext);
 
   let stageRef = $state<PlayerStage | undefined>(undefined);
   let liveTime = $state(0);
@@ -108,7 +110,16 @@
     liveDuration = duration;
     hasPlayedCurrent = true;
     flushSnapshot(duration, duration);
-    if (canStep) {
+    if (!queueState) {
+      return;
+    }
+    if (queueState.isQueue) {
+      if (queueState.nextClip) {
+        stepClip('next', 0);
+      }
+      return;
+    }
+    if (hub.autoNext && queueState.nextClip) {
       stepClip('next', 0);
     }
   }
@@ -147,20 +158,24 @@
   }
 
   function stepClip(direction: 'next' | 'prev', cooldownMs = 220) {
-    if (!clip) {
+    if (!clip || !queueState) {
       return;
     }
     const now = Date.now();
     if (now - lastStepAt < cooldownMs) {
       return;
     }
-    const target = getAdjacentSameSourceClip(hub.clips, clip, direction);
+    const target = direction === 'next' ? queueState.nextClip : queueState.prevClip;
     if (!target) {
       return;
     }
     lastStepAt = now;
     flushSnapshot();
-    hub.play(target);
+    if (queueState.isQueue) {
+      hub.selected = target;
+    } else {
+      hub.play(target);
+    }
   }
 
   $effect(() => {
@@ -279,8 +294,11 @@
     <PlayerHeader
       {hub}
       {clip}
-      index={position.index}
-      total={position.total}
+      index={queueState?.index ?? 0}
+      total={queueState?.total ?? 0}
+      {isQueue}
+      {canPrev}
+      {canNext}
       onClose={closePlayer}
       onStep={(direction) => stepClip(direction, 0)}
       onJumpAuthor={jumpToAuthor}
@@ -290,7 +308,8 @@
       bind:this={stageRef}
       {hub}
       {clip}
-      {canStep}
+      {canPrev}
+      {canNext}
       onStep={(direction) => stepClip(direction, 260)}
       onProgress={handleProgress}
       onFlush={handleFlush}
@@ -327,7 +346,11 @@
           </span>
         {/if}
         <span class="hidden md:inline">
-          {canStep ? '上下滑动或 ↑↓ 切换同来源视频 · Esc 返回' : 'Esc 返回'}
+          {#if isQueue}
+            {canStepAny ? '播放队列 · 上下滑动或 ↑↓ 切换 · Esc 返回' : '播放队列 · Esc 返回'}
+          {:else}
+            {canStepAny ? '上下滑动或 ↑↓ 切换同来源视频 · Esc 返回' : 'Esc 返回'}
+          {/if}
         </span>
       </div>
     </footer>

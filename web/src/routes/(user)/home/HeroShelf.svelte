@@ -25,10 +25,14 @@
 
   let { hub }: Props = $props();
 
+  const BATCH_SIZE = 48;
+
   let heroIndex = $state(0);
   let heroPreviewFailed = $state(false);
   let heroFallbackFailed = $state(false);
   let detectedHeroPortrait = $state<boolean | null>(null);
+  let visibleCount = $state(BATCH_SIZE);
+  let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
 
   const SOURCE_TABS = [
     { id: 'all', label: '综合' },
@@ -250,7 +254,39 @@
   const singlePlatformClips = $derived(
     hub.source === 'all' ? [] : searchableClips.filter((clip) => clip.source === hub.source),
   );
+  const visibleSinglePlatformClips = $derived(singlePlatformClips.slice(0, visibleCount));
+  const hasMoreSinglePlatform = $derived(visibleCount < singlePlatformClips.length);
   const activePlatformLabel = $derived(getSourceLabel(hub.source));
+
+  $effect(() => {
+    void hub.source;
+    void hub.query;
+    visibleCount = BATCH_SIZE;
+  });
+
+  function loadMoreSinglePlatform() {
+    if (visibleCount >= singlePlatformClips.length) {
+      return;
+    }
+    visibleCount = Math.min(singlePlatformClips.length, visibleCount + BATCH_SIZE);
+  }
+
+  $effect(() => {
+    const sentinel = loadMoreSentinel;
+    if (!sentinel || !hasMoreSinglePlatform || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          loadMoreSinglePlatform();
+        }
+      },
+      { rootMargin: '320px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  });
 
   $effect(() => {
     void currentHero?.id;
@@ -699,10 +735,23 @@
             ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5'
             : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4'}
         >
-          {#each singlePlatformClips as clip (clip.id)}
+          {#each visibleSinglePlatformClips as clip (clip.id)}
             <ClipCard {hub} {clip} portrait={hub.source === 'douyin'} />
           {/each}
         </div>
+
+        {#if hasMoreSinglePlatform}
+          <div bind:this={loadMoreSentinel} class="flex items-center justify-center pt-3 pb-1">
+            <button
+              type="button"
+              onclick={loadMoreSinglePlatform}
+              class="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/6 px-5 py-2 text-xs font-medium text-zinc-200 transition hover:border-[#49deb2]/50 hover:bg-white/12 hover:text-white sm:text-sm"
+            >
+              <span>加载更多</span>
+              <span class="text-zinc-400 tabular-nums">({visibleSinglePlatformClips.length} / {singlePlatformClips.length})</span>
+            </button>
+          </div>
+        {/if}
       {:else}
         <div class="flex min-h-72 items-center justify-center rounded-2xl border border-white/8 bg-zinc-900/45 p-6 text-center">
           <div class="flex max-w-sm flex-col items-center gap-3.5">

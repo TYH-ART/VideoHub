@@ -6,6 +6,7 @@
     mdiCloseCircleOutline,
     mdiDotsVertical,
     mdiFilmstrip,
+    mdiFolderPlusOutline,
     mdiHeart,
     mdiHeartOutline,
     mdiPin,
@@ -15,6 +16,8 @@
     mdiStar,
     mdiStarOutline,
   } from '@mdi/js';
+  import FolderPicker from './FolderPicker.svelte';
+  import { folders } from './folders.svelte.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
 
   interface Props {
@@ -27,6 +30,7 @@
   let { hub, clip, compact = false, portrait = false }: Props = $props();
 
   let menuOpen = $state(false);
+  let folderPickerOpen = $state(false);
   let coverFailed = $state(false);
   let menuContainer = $state<HTMLDivElement | undefined>(undefined);
 
@@ -47,6 +51,7 @@
   $effect(() => {
     void clip.id;
     menuOpen = false;
+    folderPickerOpen = false;
   });
 
   function formatDuration(seconds: number): string {
@@ -110,6 +115,7 @@
     return Math.min(100, Math.max(4, Math.round((historyEntry.time / totalDuration) * 100)));
   });
   const preferenceLevel = $derived(hub.preference(clip));
+  const clipFolderCount = $derived(folders.items.filter((folder) => folder.ids.includes(clip.id)).length);
   const isPinned = $derived(
     Boolean(authorName && (hub.pinned.includes(clip.author) || hub.pinned.includes(authorName))),
   );
@@ -162,6 +168,12 @@
     }
     menuOpen = false;
     hub.navigate('author', undefined, clip.author || authorName);
+  }
+
+  function handleOpenFolderPicker(event: MouseEvent) {
+    event.stopPropagation();
+    menuOpen = false;
+    folderPickerOpen = true;
   }
 </script>
 
@@ -232,6 +244,27 @@
           <span>取消标记</span>
         </button>
       {/if}
+
+      <div class="my-1 border-t border-white/8"></div>
+      <button
+        type="button"
+        role="menuitem"
+        onclick={handleOpenFolderPicker}
+        class={[
+          'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition',
+          clipFolderCount > 0 ? 'bg-[#49deb2]/12 text-[#6ee7c3]' : 'text-zinc-200 hover:bg-white/8',
+        ]}
+      >
+        <span class="flex items-center gap-2">
+          <Icon icon={mdiFolderPlusOutline} size="0.95rem" aria-hidden />
+          <span>添加到分组</span>
+        </span>
+        {#if clipFolderCount > 0}
+          <span class="rounded-full bg-[#49deb2]/20 px-1.5 text-[10px]/4 font-semibold text-[#7ef2cf] tabular-nums">
+            {clipFolderCount}
+          </span>
+        {/if}
+      </button>
 
       {#if authorName}
         <div class="my-1 border-t border-white/8"></div>
@@ -469,6 +502,10 @@
     </div>
   {/if}
 </article>
+
+{#if folderPickerOpen}
+  <FolderPicker open={folderPickerOpen} {clip} onClose={() => (folderPickerOpen = false)} />
+{/if}
 
 <style>
   .clip-thumb-portrait {

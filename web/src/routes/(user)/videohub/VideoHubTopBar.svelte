@@ -1,10 +1,8 @@
 <script lang="ts">
   import { Route } from '#lib/route.ts';
-  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { Icon } from '@immich/ui';
   import {
     mdiAlertCircleOutline,
-    mdiArrowLeft,
     mdiCheck,
     mdiChevronDown,
     mdiClose,
@@ -64,25 +62,12 @@
 >
   <div class="mx-auto flex w-full max-w-5xl items-center justify-between gap-2.5">
     <div class="pointer-events-auto flex shrink-0 items-center gap-2">
-      {#if !mediaQueryManager.isFullSidebar}
-        <a
-          href={Route.photos()}
-          data-testid="mobile-back-photos"
-          aria-label="返回照片"
-          onclick={(event) => event.stopPropagation()}
-          class="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md transition hover:border-white/30 hover:bg-white/15 active:scale-95"
-        >
-          <Icon icon={mdiArrowLeft} size="1rem" aria-hidden />
-          <span>照片</span>
-        </a>
-      {/if}
-
       <a
         href={Route.hub()}
         data-testid="back-home"
-        aria-label="返回首页"
+        aria-label="返回 VideoHub 首页"
         onclick={(event) => event.stopPropagation()}
-        class="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md transition hover:border-teal-400/50 hover:bg-teal-400/15 hover:text-teal-200 active:scale-95"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md transition hover:border-teal-400/50 hover:bg-teal-400/15 hover:text-teal-200 active:scale-95"
       >
         <Icon icon={mdiHomeOutline} size="1rem" aria-hidden />
         <span>首页</span>

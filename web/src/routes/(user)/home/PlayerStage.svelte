@@ -17,14 +17,16 @@
   interface Props {
     hub: HubModel;
     clip: Clip;
-    canStep: boolean;
+    canPrev: boolean;
+    canNext: boolean;
     onStep: (direction: 'next' | 'prev') => void;
     onProgress: (time: number, duration: number) => void;
     onFlush: (time: number, duration: number) => void;
     onEnded: (duration: number) => void;
   }
 
-  let { hub, clip, canStep, onStep, onProgress, onFlush, onEnded }: Props = $props();
+  let { hub, clip, canPrev, canNext, onStep, onProgress, onFlush, onEnded }: Props = $props();
+  const canSwipeAny = $derived(canPrev || canNext);
 
   let stageEl = $state<HTMLElement | undefined>(undefined);
   let videoEl = $state<HTMLVideoElement | undefined>(undefined);
@@ -189,12 +191,16 @@
     const key = `${clip.id}:${retryVersion}`;
     if (restoredKey !== key) {
       restoredKey = key;
-      const resumeAt = getClipResumePosition(clip, hub.history);
       const duration = effectiveDuration(video);
-      if (resumeAt > 0.5 && (duration <= 0 || resumeAt < Math.max(0, duration - 1.5))) {
-        video.currentTime = resumeAt;
-        showResumeHint(resumeAt);
-        onProgress(resumeAt, duration);
+      if (hub.resumeEnabled) {
+        const resumeAt = getClipResumePosition(clip, hub.history);
+        if (resumeAt > 0.5 && (duration <= 0 || resumeAt < Math.max(0, duration - 1.5))) {
+          video.currentTime = resumeAt;
+          showResumeHint(resumeAt);
+          onProgress(resumeAt, duration);
+        } else {
+          clearResumeHint();
+        }
       } else {
         clearResumeHint();
       }
@@ -240,7 +246,7 @@
   }
 
   function handlePointerDown(event: PointerEvent) {
-    if (!canStep || isInsideNoGesture(event.target) || isInNativeControlsZone(videoEl, event.clientY)) {
+    if (!canSwipeAny || isInsideNoGesture(event.target) || isInNativeControlsZone(videoEl, event.clientY)) {
       return;
     }
     if (event.pointerType === 'mouse' && event.button !== 0) {
@@ -270,7 +276,8 @@
       }
     }
     if (hasVerticalDrag) {
-      dragOffsetY = Math.max(-100, Math.min(100, dy * 0.4));
+      const canMove = (dy < 0 && canNext) || (dy > 0 && canPrev);
+      dragOffsetY = canMove ? Math.max(-100, Math.min(100, dy * 0.4)) : Math.max(-24, Math.min(24, dy * 0.15));
     }
   }
 
@@ -288,7 +295,11 @@
     if (!dragged || Math.abs(dy) < SWIPE_THRESHOLD_PX || Math.abs(dy) <= Math.abs(dx) * 1.35) {
       return;
     }
-    onStep(dy < 0 ? 'next' : 'prev');
+    if (dy < 0 && canNext) {
+      onStep('next');
+    } else if (dy > 0 && canPrev) {
+      onStep('prev');
+    }
   }
 
   onMount(() => {
@@ -300,7 +311,7 @@
       'wheel',
       (event: WheelEvent) => {
         if (
-          !canStep ||
+          !canSwipeAny ||
           event.ctrlKey ||
           isInsideNoGesture(event.target) ||
           isInNativeControlsZone(videoEl, event.clientY)
@@ -321,8 +332,10 @@
         if (Math.abs(wheelAccumulator) >= WHEEL_THRESHOLD) {
           const direction = wheelAccumulator > 0 ? 'next' : 'prev';
           wheelAccumulator = 0;
-          lastWheelSwitchAt = now;
-          onStep(direction);
+          if ((direction === 'next' && canNext) || (direction === 'prev' && canPrev)) {
+            lastWheelSwitchAt = now;
+            onStep(direction);
+          }
         }
       },
       { passive: false },
@@ -456,7 +469,7 @@
             <Icon icon={mdiRefresh} size="1rem" aria-hidden />
             <span>重试播放</span>
           </button>
-          {#if canStep}
+          {#if canNext}
             <button
               type="button"
               data-testid="player-error-next"

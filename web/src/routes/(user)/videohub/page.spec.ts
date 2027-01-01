@@ -263,12 +263,11 @@ test('supports circular next/prev navigation, keyboard shortcuts, and mute toggl
   await expect.element(page.getByTestId('mute-button')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('preserves desktop navigation and sidebar, and uses immersive mobile layout with back to photos link', async ({
+test('uses immersive fullscreen layout without photos navbar or sidebar on desktop and mobile, with back-home link', async ({
   data,
   render,
   settle,
   router,
-  app,
 }) => {
   await page.viewport(1280, 720);
   await router.goto('/videohub');
@@ -283,8 +282,8 @@ test('preserves desktop navigation and sidebar, and uses immersive mobile layout
   await render(Page, load);
   await settle();
 
-  expect(document.querySelector('#dashboard-navbar')).not.toBeNull();
-  expect(app.sidebar.root.element()).toHaveProperty('inert', false);
+  expect(document.querySelector('#dashboard-navbar')).toBeNull();
+  expect(document.querySelector('[data-testid="sidebar-parent"]')).toBeNull();
   await expect.element(page.getByTestId('mobile-back-photos')).not.toBeInTheDocument();
   await expect.element(page.getByTestId('back-home')).toBeVisible();
   await expect.element(page.getByTestId('back-home')).toHaveAttribute('href', Route.hub());
@@ -292,12 +291,11 @@ test('preserves desktop navigation and sidebar, and uses immersive mobile layout
   await page.viewport(390, 844);
   await settle();
 
-  await expect.element(page.getByTestId('mobile-back-photos')).toBeVisible();
-  await expect.element(page.getByTestId('mobile-back-photos')).toHaveAttribute('href', Route.photos());
+  expect(document.querySelector('#dashboard-navbar')).toBeNull();
+  expect(document.querySelector('[data-testid="sidebar-parent"]')).toBeNull();
+  await expect.element(page.getByTestId('mobile-back-photos')).not.toBeInTheDocument();
   await expect.element(page.getByTestId('back-home')).toBeVisible();
   await expect.element(page.getByTestId('back-home')).toHaveAttribute('href', Route.hub());
-  await expect.poll(() => document.querySelector('#dashboard-navbar')).toBeNull();
-  await expect.poll(() => (app.sidebar.root.element() as HTMLElement).inert).toBe(true);
 
   await page.viewport(1280, 720);
 });

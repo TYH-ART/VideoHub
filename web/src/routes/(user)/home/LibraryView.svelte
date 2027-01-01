@@ -31,12 +31,16 @@
 
   let { hub }: Props = $props();
 
+  const BATCH_SIZE = 48;
+
   let preferenceFilter = $state<PreferenceFilter>('all');
   let sortBy = $state<SortOption>('newest');
   let viewMode = $state<ViewMode>('grid');
   let sortMenuOpen = $state(false);
   let isBatchMode = $state(false);
   let isApplyingBatch = $state(false);
+  let visibleCount = $state(BATCH_SIZE);
+  let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
   const selectedIds = new SvelteSet<string>();
 
   const hasOtherClips = $derived(hub.clips.some((clip) => clip.source === 'other'));
@@ -75,10 +79,46 @@
 
   const currentSortLabel = $derived(SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最新收藏');
 
+  const visibleClips = $derived(filteredClips.slice(0, visibleCount));
+  const hasMore = $derived(visibleCount < filteredClips.length);
+
   const selectedClips = $derived(filteredClips.filter((clip) => selectedIds.has(clip.id)));
   const selectedCount = $derived(selectedClips.length);
   const allFilteredSelected = $derived(filteredClips.length > 0 && selectedCount === filteredClips.length);
   const hasActiveFilters = $derived(activeSource !== 'all' || preferenceFilter !== 'all' || Boolean(hub.query.trim()));
+
+  $effect(() => {
+    void activeSource;
+    void preferenceFilter;
+    void hub.query;
+    void sortBy;
+    void viewMode;
+    visibleCount = BATCH_SIZE;
+  });
+
+  function loadMore() {
+    if (visibleCount >= filteredClips.length) {
+      return;
+    }
+    visibleCount = Math.min(filteredClips.length, visibleCount + BATCH_SIZE);
+  }
+
+  $effect(() => {
+    const sentinel = loadMoreSentinel;
+    if (!sentinel || !hasMore || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          loadMore();
+        }
+      },
+      { rootMargin: '320px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  });
 
   function selectSource(source: SourceFilter) {
     void hub.navigate('library', source);
@@ -498,7 +538,7 @@
       </div>
     {:else if viewMode === 'grid'}
       <div class="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-        {#each filteredClips as clip (clip.id)}
+        {#each visibleClips as clip (clip.id)}
           {#if isBatchMode}
             <div class="relative rounded-2xl">
               <ClipCard {hub} {clip} />
@@ -533,7 +573,7 @@
       </div>
     {:else}
       <div class="flex flex-col gap-2.5">
-        {#each filteredClips as clip (clip.id)}
+        {#each visibleClips as clip (clip.id)}
           <LibraryListRow
             {hub}
             {clip}
@@ -543,6 +583,19 @@
             onToggleSelect={() => toggleClipSelection(clip.id)}
           />
         {/each}
+      </div>
+    {/if}
+
+    {#if hasMore && filteredClips.length > 0}
+      <div bind:this={loadMoreSentinel} class="flex flex-col items-center justify-center gap-2 pt-4 pb-2">
+        <button
+          type="button"
+          onclick={loadMore}
+          class="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#141717] px-5 py-2 text-xs font-medium text-zinc-200 transition hover:border-[#8ce9c7]/50 hover:bg-[#1c2020] hover:text-white sm:text-sm"
+        >
+          <span>加载更多</span>
+          <span class="text-zinc-400 tabular-nums">({visibleClips.length} / {filteredClips.length})</span>
+        </button>
       </div>
     {/if}
   </section>

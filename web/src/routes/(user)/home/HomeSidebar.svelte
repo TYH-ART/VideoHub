@@ -3,19 +3,16 @@
   import { Route } from '#lib/route.ts';
   import { Icon } from '@immich/ui';
   import {
-    mdiChevronDown,
-    mdiChevronRight,
     mdiClose,
+    mdiCog,
     mdiCogOutline,
     mdiHistory,
     mdiHome,
     mdiHomeOutline,
-    mdiImageAlbum,
-    mdiImageMultipleOutline,
-    mdiMagnify,
     mdiPlayBoxMultiple,
     mdiPlayBoxMultipleOutline,
     mdiPlayCircleOutline,
+    mdiStar,
     mdiStarOutline,
   } from '@mdi/js';
   import type { HubModel } from './model.svelte.ts';
@@ -30,7 +27,6 @@
   let { hub, collapsed = false, mobileOpen = false, onCloseMobile }: Props = $props();
 
   let failedCovers = $state<Record<string, boolean>>({});
-  let isGalleryMenuOpen = $state(false);
 
   const authorCovers = $derived.by(() => {
     const map = new Map<string, string>();
@@ -143,15 +139,27 @@
       </button>
 
       <a
-        href={Route.favorites()}
-        onclick={() => onCloseMobile?.()}
+        href="{Route.hub()}?view=favorites"
+        onclick={(event) => {
+          event.preventDefault();
+          navigateHub('favorites');
+        }}
         title={isCompact ? '收藏夹' : undefined}
+        aria-current={hub.view === 'favorites' ? 'page' : undefined}
         class={[
-          'flex items-center rounded-full py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.06] hover:text-white',
+          'flex items-center rounded-full py-2.5 text-sm transition',
           isCompact ? 'justify-center px-2' : 'gap-3.5 px-3.5',
+          hub.view === 'favorites'
+            ? 'bg-white/[0.11] font-medium text-white'
+            : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white',
         ]}
       >
-        <Icon icon={mdiStarOutline} size="1.3rem" class="shrink-0" aria-hidden />
+        <Icon
+          icon={hub.view === 'favorites' ? mdiStar : mdiStarOutline}
+          size="1.3rem"
+          class="shrink-0"
+          aria-hidden
+        />
         {#if !isCompact}
           <span class="truncate">收藏夹</span>
         {/if}
@@ -214,69 +222,23 @@
     <div class="mt-auto pt-4">
       <div class="mx-2 mb-2 border-t border-white/[0.08]"></div>
 
-      {#if isCompact}
-        <a
-          href={Route.photos()}
-          onclick={() => onCloseMobile?.()}
-          title="照片时间线"
-          class="flex items-center justify-center rounded-full px-2 py-2.5 text-sm text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
-        >
-          <Icon icon={mdiImageMultipleOutline} size="1.25rem" class="shrink-0" aria-hidden />
-        </a>
-      {:else}
-        <button
-          type="button"
-          onclick={() => (isGalleryMenuOpen = !isGalleryMenuOpen)}
-          aria-expanded={isGalleryMenuOpen}
-          class="flex w-full items-center justify-between rounded-full px-3.5 py-2 text-sm text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
-        >
-          <span class="flex items-center gap-3.5">
-            <Icon icon={mdiImageMultipleOutline} size="1.25rem" class="shrink-0" aria-hidden />
-            <span>图库菜单</span>
-          </span>
-          <Icon icon={isGalleryMenuOpen ? mdiChevronDown : mdiChevronRight} size="1.1rem" aria-hidden />
-        </button>
-
-        {#if isGalleryMenuOpen}
-          <div class="mt-0.5 flex flex-col gap-0.5 pl-4">
-            <a
-              href={Route.photos()}
-              onclick={() => onCloseMobile?.()}
-              class="flex items-center gap-3 rounded-full px-3.5 py-2 text-xs text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
-            >
-              <Icon icon={mdiImageMultipleOutline} size="1.1rem" class="shrink-0 text-zinc-400" aria-hidden />
-              <span>照片时间线</span>
-            </a>
-            <a
-              href={Route.albums()}
-              onclick={() => onCloseMobile?.()}
-              class="flex items-center gap-3 rounded-full px-3.5 py-2 text-xs text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
-            >
-              <Icon icon={mdiImageAlbum} size="1.1rem" class="shrink-0 text-zinc-400" aria-hidden />
-              <span>相册</span>
-            </a>
-            <a
-              href={Route.explore()}
-              onclick={() => onCloseMobile?.()}
-              class="flex items-center gap-3 rounded-full px-3.5 py-2 text-xs text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
-            >
-              <Icon icon={mdiMagnify} size="1.1rem" class="shrink-0 text-zinc-400" aria-hidden />
-              <span>探索</span>
-            </a>
-          </div>
-        {/if}
-      {/if}
-
       <a
-        href={Route.userSettings()}
-        onclick={() => onCloseMobile?.()}
+        href="{Route.hub()}?view=settings"
+        onclick={(event) => {
+          event.preventDefault();
+          navigateHub('settings');
+        }}
         title={isCompact ? '设置' : undefined}
+        aria-current={hub.view === 'settings' ? 'page' : undefined}
         class={[
-          'mt-0.5 flex items-center rounded-full py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.06] hover:text-white',
+          'flex items-center rounded-full py-2.5 text-sm transition',
           isCompact ? 'justify-center px-2' : 'gap-3.5 px-3.5',
+          hub.view === 'settings'
+            ? 'bg-white/[0.11] font-medium text-white'
+            : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white',
         ]}
       >
-        <Icon icon={mdiCogOutline} size="1.3rem" class="shrink-0" aria-hidden />
+        <Icon icon={hub.view === 'settings' ? mdiCog : mdiCogOutline} size="1.3rem" class="shrink-0" aria-hidden />
         {#if !isCompact}
           <span class="truncate">设置</span>
         {/if}

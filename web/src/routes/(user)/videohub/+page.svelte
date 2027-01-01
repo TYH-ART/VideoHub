@@ -1,7 +1,5 @@
 <script lang="ts">
-  import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
   import { eventManager } from '#lib/managers/event-manager.svelte.ts';
-  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { shortcuts } from '@immich/ui';
   import { onDestroy, onMount } from 'svelte';
   import VideoHubActionRail from './VideoHubActionRail.svelte';
@@ -55,25 +53,23 @@
   ])}
 />
 
-<UserPageLayout hideNavbar={!mediaQueryManager.isFullSidebar} scrollbar={false}>
-  <div
-    data-testid="videohub-root"
-    class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-black text-white select-none sidebar:absolute sidebar:inset-0 sidebar:z-0 sidebar:size-full"
-  >
-    <VideoHubTopBar {controller} />
+<div
+  data-testid="videohub-root"
+  class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-black text-white select-none"
+>
+  <VideoHubTopBar {controller} />
 
-    {#if controller.status === 'ready' && controller.currentItem}
-      <VideoHubStage
-        bind:this={stageRef}
-        {controller}
-        currentItem={controller.currentItem}
-        nextPreloadItem={controller.nextPreloadItem}
-      />
-      <VideoHubMetadataOverlay {controller} item={controller.currentItem} />
-      <VideoHubActionRail {controller} item={controller.currentItem} onToggleMute={() => stageRef?.toggleMute()} />
-      <VideoHubProgressScrubber {controller} onSeek={(seconds) => stageRef?.seekTo(seconds)} />
-    {:else}
-      <VideoHubStatusOverlay {controller} />
-    {/if}
-  </div>
-</UserPageLayout>
+  {#if controller.status === 'ready' && controller.currentItem}
+    <VideoHubStage
+      bind:this={stageRef}
+      {controller}
+      currentItem={controller.currentItem}
+      nextPreloadItem={controller.nextPreloadItem}
+    />
+    <VideoHubMetadataOverlay {controller} item={controller.currentItem} />
+    <VideoHubActionRail {controller} item={controller.currentItem} onToggleMute={() => stageRef?.toggleMute()} />
+    <VideoHubProgressScrubber {controller} onSeek={(seconds) => stageRef?.seekTo(seconds)} />
+  {:else}
+    <VideoHubStatusOverlay {controller} />
+  {/if}
+</div>

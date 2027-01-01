@@ -12,6 +12,16 @@ export interface ReleasableVideo {
   load?: () => void;
 }
 
+export interface PlayerQueueState {
+  isQueue: boolean;
+  index: number;
+  total: number;
+  canPrev: boolean;
+  canNext: boolean;
+  prevClip: Clip | null;
+  nextClip: Clip | null;
+}
+
 const SOURCE_META_MAP: Record<string, PlayerSourceMeta> = {
   bilibili: {
     label: '哔哩哔哩',
@@ -46,31 +56,37 @@ export function getSameSourceClips(clips: Clip[], current: Clip): Clip[] {
   return matched;
 }
 
-export function getSameSourcePosition(clips: Clip[], current: Clip): { index: number; total: number } {
-  const sameSource = getSameSourceClips(clips, current);
-  const index = sameSource.findIndex((item) => item.id === current.id);
-  return {
-    index: index === -1 ? 0 : index,
-    total: sameSource.length,
-  };
-}
-
-export function getAdjacentSameSourceClip(
-  clips: Clip[],
-  current: Clip,
-  direction: 'next' | 'prev',
-): Clip | null {
-  const sameSource = getSameSourceClips(clips, current);
-  if (sameSource.length <= 1) {
-    return null;
+export function getPlayerQueueState(clips: Clip[], queue: Clip[], current: Clip): PlayerQueueState {
+  if (queue.length > 0) {
+    const matchedIndex = queue.findIndex((item) => item.id === current.id);
+    const index = matchedIndex === -1 ? 0 : matchedIndex;
+    const canPrev = matchedIndex > 0;
+    const canNext = matchedIndex === -1 ? queue.length > 0 : matchedIndex + 1 < queue.length;
+    return {
+      isQueue: true,
+      index,
+      total: queue.length,
+      canPrev,
+      canNext,
+      prevClip: canPrev ? (queue[matchedIndex - 1] ?? null) : null,
+      nextClip: canNext ? (queue[matchedIndex === -1 ? 0 : matchedIndex + 1] ?? null) : null,
+    };
   }
-  const currentIndex = sameSource.findIndex((item) => item.id === current.id);
-  const safeIndex = currentIndex === -1 ? 0 : currentIndex;
-  const targetIndex =
-    direction === 'next'
-      ? (safeIndex + 1) % sameSource.length
-      : (safeIndex - 1 + sameSource.length) % sameSource.length;
-  return sameSource[targetIndex] ?? null;
+
+  const sameSource = getSameSourceClips(clips, current);
+  const matchedIndex = sameSource.findIndex((item) => item.id === current.id);
+  const index = matchedIndex === -1 ? 0 : matchedIndex;
+  const total = sameSource.length;
+  const canStep = total > 1;
+  return {
+    isQueue: false,
+    index,
+    total,
+    canPrev: canStep,
+    canNext: canStep,
+    prevClip: canStep ? (sameSource[(index - 1 + total) % total] ?? null) : null,
+    nextClip: canStep ? (sameSource[(index + 1) % total] ?? null) : null,
+  };
 }
 
 export function getOriginalClipUrl(clip: Clip): string {

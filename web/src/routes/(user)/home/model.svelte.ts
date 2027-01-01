@@ -43,10 +43,11 @@ export type WatchHistoryEntry = {
 export const DEFAULT_PINNED_AUTHORS = ['九品芝麻铲屎官', '刀哥夜谈', '芥末姜酱'] as const;
 export const HISTORY_STORAGE_PREFIX = 'videohub:history:';
 export const PINNED_STORAGE_PREFIX = 'videohub:pinned:';
+export const PLAYBACK_STORAGE_PREFIX = 'videohub:playback:';
 export const SUPER_FAVORITE_STORAGE_PREFIX = 'videohub:super-favorites:';
 export const SEARCH_PAGE_SIZE = 100;
 
-const VALID_VIEWS = new Set(['home', 'library', 'history', 'author']);
+const VALID_VIEWS = new Set(['home', 'library', 'history', 'author', 'favorites', 'settings']);
 const VALID_SOURCES = new Set(['all', 'bilibili', 'douyin', 'youtube', 'other']);
 const MAX_DEFAULT_PINNED = 3;
 const LABELED_AUTHOR_PATTERN = /^(?:up主|作者)\s*[:：]\s*(.+)$/i;
@@ -367,9 +368,15 @@ export class HubModel {
   author = $state<string>('');
   pinned = $state<string[]>([]);
   selected = $state<Clip | null>(null);
+  queue = $state<Clip[]>([]);
+  autoNext = $state(false);
+  resumeEnabled = $state(true);
   history = $state<Record<string, WatchHistoryEntry>>({});
 
   #abortController: AbortController | null = null;
+  #authPromise: Promise<void> | null = null;
+  #loadingLibraryPromise: Promise<void> | null = null;
+  #hasLoadedLibrary = false;
   #nextPage: number | undefined = 1;
   #nextCursor: string | undefined = undefined;
   #visitedTokens = new SvelteSet<string>();
@@ -392,40 +399,26 @@ export class HubModel {
   }
 
   async load(): Promise<void> {
-    this.#abortController?.abort();
-    const controller = new AbortController();
-    this.#abortController = controller;
-
     this.#attachListeners();
     this.#syncFromUrl(this.#readCurrentUrl(), false);
 
-    this.loading = true;
-    this.error = '';
-    this.clips = [];
-    this.#nextPage = 1;
-    this.#nextCursor = undefined;
-    this.#visitedTokens.clear();
-    this.#douyinItems = [];
-    this.#orderedKeys = [];
-    this.#orderedKeySet.clear();
-    this.#otherClipsByKey.clear();
-    this.#clipAssets.clear();
-
-    if (!authManager.authenticated) {
-      await authManager.load();
-    }
-    if (controller.signal.aborted) {
+    if (this.view === 'settings') {
+      this.#abortController?.abort();
+      this.#abortController = null;
+      this.#loadingLibraryPromise = null;
+      this.loading = false;
+      this.error = '';
+      await this.#ensureAuthAndStorage();
       return;
     }
 
-    this.#ensureUserStorage();
-
-    await this.#fetchPages(controller);
+    await this.#startLibraryLoad();
   }
 
   destroy(): void {
     this.#abortController?.abort();
     this.#abortController = null;
+    this.#loadingLibraryPromise = null;
     this.#detachListeners();
   }
 
@@ -440,12 +433,14 @@ export class HubModel {
     this.author = nextAuthor;
     this.query = '';
 
-    if (!changed) {
-      return;
+    if (changed) {
+      const nextUrl = this.#buildStateUrl(nextView, nextSource, nextAuthor);
+      this.#pushNavigationUrl(nextUrl);
     }
 
-    const nextUrl = this.#buildStateUrl(nextView, nextSource, nextAuthor);
-    this.#pushNavigationUrl(nextUrl);
+    if (nextView !== 'settings') {
+      void this.#ensureLibraryLoaded();
+    }
   }
 
   togglePin(author: string): void {
@@ -464,11 +459,30 @@ export class HubModel {
   }
 
   play(clip: Clip): void {
+    this.queue = [];
     this.selected = clip;
   }
 
+  playQueue(clips: Clip[]): void {
+    this.queue = [...clips];
+    this.selected = this.queue[0] ?? null;
+  }
+
   close(): void {
+    this.queue = [];
     this.selected = null;
+  }
+
+  savePlayback(autoNext: boolean, resumeEnabled: boolean): void {
+    this.#ensureUserStorage();
+    const nextAutoNext = Boolean(autoNext);
+    const nextResumeEnabled = Boolean(resumeEnabled);
+    this.autoNext = nextAutoNext;
+    this.resumeEnabled = nextResumeEnabled;
+    writeStorageJson(this.#playbackStorageKey(), {
+      autoNext: nextAutoNext,
+      resumeEnabled: nextResumeEnabled,
+    });
   }
 
   preference(clip: Clip): number {
@@ -571,6 +585,64 @@ export class HubModel {
     writeStorageJson(this.#historyStorageKey(), nextHistory);
   }
 
+  async #ensureAuthAndStorage(): Promise<void> {
+    if (!authManager.authenticated) {
+      if (!this.#authPromise) {
+        this.#authPromise = authManager.load().finally(() => {
+          this.#authPromise = null;
+        });
+      }
+      await this.#authPromise;
+    }
+    this.#ensureUserStorage();
+  }
+
+  #ensureLibraryLoaded(): Promise<void> {
+    if (this.view === 'settings' || this.#hasLoadedLibrary) {
+      return Promise.resolve();
+    }
+    if (this.#loadingLibraryPromise) {
+      return this.#loadingLibraryPromise;
+    }
+    return this.#startLibraryLoad();
+  }
+
+  async #startLibraryLoad(): Promise<void> {
+    this.#abortController?.abort();
+    const controller = new AbortController();
+    this.#abortController = controller;
+
+    this.loading = true;
+    this.error = '';
+    this.clips = [];
+    this.#hasLoadedLibrary = false;
+    this.#nextPage = 1;
+    this.#nextCursor = undefined;
+    this.#visitedTokens.clear();
+    this.#douyinItems = [];
+    this.#orderedKeys = [];
+    this.#orderedKeySet.clear();
+    this.#otherClipsByKey.clear();
+    this.#clipAssets.clear();
+
+    const task = (async () => {
+      try {
+        await this.#ensureAuthAndStorage();
+        if (controller.signal.aborted) {
+          return;
+        }
+        await this.#fetchPages(controller);
+      } finally {
+        if (this.#abortController === controller) {
+          this.#loadingLibraryPromise = null;
+        }
+      }
+    })();
+
+    this.#loadingLibraryPromise = task;
+    await task;
+  }
+
   async #fetchPages(controller: AbortController): Promise<void> {
     const currentUserId = authManager.authenticated ? authManager.user.id : null;
 
@@ -633,6 +705,7 @@ export class HubModel {
         break;
       }
 
+      this.#hasLoadedLibrary = true;
       this.loading = false;
       this.error = '';
     } catch (error) {
@@ -643,6 +716,8 @@ export class HubModel {
       this.loading = false;
       if (this.clips.length === 0) {
         this.error = message;
+      } else {
+        this.#hasLoadedLibrary = true;
       }
     }
   }
@@ -745,6 +820,10 @@ export class HubModel {
     return `${PINNED_STORAGE_PREFIX}${userId}`;
   }
 
+  #playbackStorageKey(userId = this.#resolveUserId()): string {
+    return `${PLAYBACK_STORAGE_PREFIX}${userId}`;
+  }
+
   #superFavoriteStorageKey(userId = this.#resolveUserId()): string {
     return `${SUPER_FAVORITE_STORAGE_PREFIX}${userId}`;
   }
@@ -757,6 +836,7 @@ export class HubModel {
     this.#activeUserId = userId;
     this.#hydrateHistory(userId);
     this.#hydratePinned(userId);
+    this.#hydratePlayback(userId);
     this.#hydrateSuperFavorites(userId);
   }
 
@@ -773,6 +853,18 @@ export class HubModel {
     }
     this.#hasCustomPinned = true;
     this.pinned = saved;
+  }
+
+  #hydratePlayback(userId: string): void {
+    const raw = readStorageJson(this.#playbackStorageKey(userId));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      this.autoNext = false;
+      this.resumeEnabled = true;
+      return;
+    }
+    const candidate = raw as { autoNext?: unknown; resumeEnabled?: unknown };
+    this.autoNext = typeof candidate.autoNext === 'boolean' ? candidate.autoNext : false;
+    this.resumeEnabled = typeof candidate.resumeEnabled === 'boolean' ? candidate.resumeEnabled : true;
   }
 
   #hydrateSuperFavorites(userId: string): void {
@@ -910,6 +1002,24 @@ export class HubModel {
     if (updatedSelected !== this.selected) {
       this.selected = updatedSelected;
     }
+
+    if (this.queue.length > 0) {
+      const clipsById = new Map(this.clips.map((entry) => [entry.id, entry]));
+      this.queue = this.queue.map((entry) => {
+        const synced = clipsById.get(entry.id);
+        if (synced) {
+          return synced;
+        }
+        if (entry.asset.id !== assetId && entry.id !== targetClipId) {
+          return entry;
+        }
+        const baseAsset = updatedDto ? { ...entry.asset, ...updatedDto } : { ...entry.asset };
+        return {
+          ...entry,
+          asset: { ...baseAsset, isFavorite },
+        };
+      });
+    }
   }
 
   #readCurrentUrl(): URL {
@@ -977,6 +1087,9 @@ export class HubModel {
       return;
     }
     this.#syncFromUrl(new URL(globalThis.location.href), true);
+    if (this.view !== 'settings') {
+      void this.#ensureLibraryLoaded();
+    }
   };
 
   #onStorage = (event: StorageEvent): void => {
@@ -985,6 +1098,8 @@ export class HubModel {
       this.#hydrateHistory(userId);
     } else if (event.key === this.#pinnedStorageKey(userId)) {
       this.#hydratePinned(userId);
+    } else if (event.key === this.#playbackStorageKey(userId)) {
+      this.#hydratePlayback(userId);
     } else if (event.key === this.#superFavoriteStorageKey(userId)) {
       this.#hydrateSuperFavorites(userId);
     }

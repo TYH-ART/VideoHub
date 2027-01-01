@@ -8,6 +8,7 @@ import {
   HISTORY_STORAGE_PREFIX,
   HubModel,
   PINNED_STORAGE_PREFIX,
+  PLAYBACK_STORAGE_PREFIX,
   SUPER_FAVORITE_STORAGE_PREFIX,
 } from './model.svelte.ts';
 
@@ -467,6 +468,225 @@ describe('HubModel', () => {
     expect(hub.query).toBe('');
     globalThis.history.replaceState(null, '', previousUrl);
 
+    hub.destroy();
+  });
+
+  test('supports favorites and settings views across navigate, refresh, and popstate', async ({ router }) => {
+    await router.goto('/home?view=favorites');
+    await authManager.load();
+
+    const hub = new HubModel();
+    expect(hub.view).toBe('favorites');
+    await hub.load();
+
+    hub.query = '筛选';
+    hub.navigate('settings');
+    expect(hub.view).toBe('settings');
+    expect(hub.query).toBe('');
+    expect(router.url.searchParams.get('view')).toBe('settings');
+
+    const refreshedSettings = new HubModel();
+    expect(refreshedSettings.view).toBe('settings');
+    refreshedSettings.destroy();
+
+    const previousUrl = globalThis.location.pathname + globalThis.location.search;
+    globalThis.history.replaceState(null, '', '/home?view=favorites');
+    globalThis.dispatchEvent(new PopStateEvent('popstate'));
+    expect(hub.view).toBe('favorites');
+
+    globalThis.history.replaceState(null, '', '/home?view=settings');
+    globalThis.dispatchEvent(new PopStateEvent('popstate'));
+    expect(hub.view).toBe('settings');
+    globalThis.history.replaceState(null, '', previousUrl);
+
+    hub.destroy();
+  });
+
+  test('manages playback queue with playQueue, play, and close', async ({ data, router }) => {
+    await router.goto('/home');
+    await authManager.load();
+
+    const asset1 = makeVideoAsset({
+      id: 'queue-1',
+      originalPath: '/videohub/bilibili/刀哥夜谈/q1.mp4',
+    });
+    const asset2 = makeVideoAsset({
+      id: 'queue-2',
+      originalPath: '/videohub/bilibili/刀哥夜谈/q2.mp4',
+    });
+    data.addAssets([asset1, asset2]);
+
+    const hub = new HubModel();
+    await hub.load();
+    expect(hub.queue).toEqual([]);
+
+    const sourceQueue = [hub.clips[0], hub.clips[1]];
+    hub.playQueue(sourceQueue);
+    sourceQueue.pop();
+    expect(hub.queue).toHaveLength(2);
+    expect(hub.selected?.id).toBe(hub.clips[0].id);
+
+    hub.play(hub.clips[1]);
+    expect(hub.queue).toEqual([]);
+    expect(hub.selected?.id).toBe(hub.clips[1].id);
+
+    hub.playQueue([hub.clips[0], hub.clips[1]]);
+    expect(hub.queue).toHaveLength(2);
+    hub.close();
+    expect(hub.queue).toEqual([]);
+    expect(hub.selected).toBeNull();
+
+    hub.playQueue([]);
+    expect(hub.queue).toEqual([]);
+    expect(hub.selected).toBeNull();
+
+    hub.destroy();
+  });
+
+  test('persists and restores autoNext and resumeEnabled per userId', async ({ router }) => {
+    await router.goto('/home');
+    await authManager.load();
+
+    const hub = new HubModel();
+    expect(hub.autoNext).toBe(false);
+    expect(hub.resumeEnabled).toBe(true);
+
+    hub.savePlayback(true, false);
+    expect(hub.autoNext).toBe(true);
+    expect(hub.resumeEnabled).toBe(false);
+    expect(JSON.parse(localStorage.getItem(`${PLAYBACK_STORAGE_PREFIX}${adminUserId}`) ?? '{}')).toEqual({
+      autoNext: true,
+      resumeEnabled: false,
+    });
+    hub.destroy();
+
+    const reloadedHub = new HubModel();
+    await reloadedHub.load();
+    expect(reloadedHub.autoNext).toBe(true);
+    expect(reloadedHub.resumeEnabled).toBe(false);
+    reloadedHub.destroy();
+
+    const secondUser = factory.user({ id: 'user-playback-2' });
+    authManager.setUser(secondUser);
+    authManager.setPreferences(factory.preferences());
+
+    const user2Hub = new HubModel();
+    expect(user2Hub.autoNext).toBe(false);
+    expect(user2Hub.resumeEnabled).toBe(true);
+    user2Hub.savePlayback(false, false);
+    expect(JSON.parse(localStorage.getItem(`${PLAYBACK_STORAGE_PREFIX}user-playback-2`) ?? '{}')).toEqual({
+      autoNext: false,
+      resumeEnabled: false,
+    });
+    expect(JSON.parse(localStorage.getItem(`${PLAYBACK_STORAGE_PREFIX}${adminUserId}`) ?? '{}')).toEqual({
+      autoNext: true,
+      resumeEnabled: false,
+    });
+    user2Hub.destroy();
+  });
+
+  test('skips library fetch on direct settings load while keeping auth, storage, and listeners ready, then loads once when leaving settings', async ({
+    api,
+    data,
+    router,
+  }) => {
+    localStorage.setItem(
+      `${HISTORY_STORAGE_PREFIX}${adminUserId}`,
+      JSON.stringify({ 'settings-hist-1': { time: 18, duration: 120, at: 1_700_000_000_000 } }),
+    );
+    localStorage.setItem(
+      `${PLAYBACK_STORAGE_PREFIX}${adminUserId}`,
+      JSON.stringify({ autoNext: true, resumeEnabled: false }),
+    );
+    data.addAssets([
+      makeVideoAsset({
+        id: 'settings-clip-1',
+        originalPath: '/videohub/bilibili/刀哥夜谈/settings-lazy.mp4',
+      }),
+    ]);
+
+    await router.goto('/home?view=settings');
+    const hub = new HubModel();
+    await hub.load();
+
+    expect(authManager.authenticated).toBe(true);
+    expect(hub.view).toBe('settings');
+    expect(hub.loading).toBe(false);
+    expect(hub.error).toBe('');
+    expect(hub.clips).toEqual([]);
+    expect(hub.history['settings-hist-1']).toMatchObject({ time: 18, duration: 120 });
+    expect(hub.autoNext).toBe(true);
+    expect(hub.resumeEnabled).toBe(false);
+    expect(api.searchAssets).not.toHaveBeenCalled();
+
+    hub.savePlayback(false, true);
+    expect(hub.autoNext).toBe(false);
+    expect(hub.resumeEnabled).toBe(true);
+
+    hub.navigate('library');
+    hub.navigate('favorites');
+    expect(hub.view).toBe('favorites');
+
+    await vi.waitFor(() => {
+      expect(hub.loading).toBe(false);
+      expect(hub.clips).toHaveLength(1);
+    });
+
+    expect(hub.view).toBe('favorites');
+    expect(api.searchAssets.calls).toHaveLength(1);
+
+    hub.navigate('settings');
+    hub.navigate('home');
+    expect(hub.view).toBe('home');
+    expect(api.searchAssets.calls).toHaveLength(1);
+
+    hub.destroy();
+  });
+
+  test('loads library automatically when leaving direct settings view via popstate back/forward', async ({
+    api,
+    data,
+    router,
+  }) => {
+    data.addAssets([
+      makeVideoAsset({
+        id: 'popstate-lazy-1',
+        originalPath: '/videohub/youtube/back-forward.mp4',
+      }),
+    ]);
+
+    await router.goto('/home?view=settings');
+    await authManager.load();
+
+    const hub = new HubModel();
+    await hub.load();
+    expect(hub.view).toBe('settings');
+    expect(api.searchAssets).not.toHaveBeenCalled();
+
+    const previousUrl = globalThis.location.pathname + globalThis.location.search;
+    globalThis.history.replaceState(null, '', '/home?view=library');
+    globalThis.dispatchEvent(new PopStateEvent('popstate'));
+
+    expect(hub.view).toBe('library');
+
+    await vi.waitFor(() => {
+      expect(hub.loading).toBe(false);
+      expect(hub.clips).toHaveLength(1);
+    });
+
+    expect(hub.view).toBe('library');
+    expect(api.searchAssets.calls).toHaveLength(1);
+
+    globalThis.history.replaceState(null, '', '/home?view=settings');
+    globalThis.dispatchEvent(new PopStateEvent('popstate'));
+    expect(hub.view).toBe('settings');
+
+    globalThis.history.replaceState(null, '', '/home?view=library');
+    globalThis.dispatchEvent(new PopStateEvent('popstate'));
+    expect(hub.view).toBe('library');
+    expect(api.searchAssets.calls).toHaveLength(1);
+
+    globalThis.history.replaceState(null, '', previousUrl);
     hub.destroy();
   });
 });

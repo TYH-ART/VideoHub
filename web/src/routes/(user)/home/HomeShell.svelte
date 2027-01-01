@@ -13,8 +13,22 @@
 
   let { hub, children }: Props = $props();
 
-  let isDesktopCollapsed = $state(false);
+  let isDesktopCollapsed = $state(hub.view === 'favorites');
   let isMobileSidebarOpen = $state(false);
+  let previousView = hub.view;
+
+  $effect(() => {
+    const currentView = hub.view;
+    if (currentView === previousView) {
+      return;
+    }
+    if (currentView === 'favorites') {
+      isDesktopCollapsed = true;
+    } else if (previousView === 'favorites') {
+      isDesktopCollapsed = false;
+    }
+    previousView = currentView;
+  });
 
   function handleToggleSidebar() {
     if (mediaQueryManager.maxMd) {

@@ -2,7 +2,10 @@
 run = "python3 -m unittest discover -s tests -v"
 
 [tasks.typecheck]
-run = "python3 -m compileall -q videohub_scan tests"
+run = "python3 -m compileall -q videohub_scan videohub_serve tests"
 
 [tasks.scan]
 run = "python3 -m videohub_scan {{arg(name='args', var=true)}}"
+
+[tasks.serve]
+run = "python3 -m videohub_serve {{arg(name='args', var=true)}}"

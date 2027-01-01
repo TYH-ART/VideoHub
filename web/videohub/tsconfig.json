@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client", "node"],
+    "paths": {
+      "#lib": ["../src/lib/index.ts"],
+      "#lib/*": ["../src/lib/*"],
+      "$app/env": ["./src/shims/app-env.ts"],
+      "$app/navigation": ["./src/shims/app-navigation.ts"],
+      "$app/state": ["./src/shims/app-state.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts", "vitest.config.ts"],
+  "exclude": ["dist", "tests"]
+}

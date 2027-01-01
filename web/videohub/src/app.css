@@ -1,0 +1,64 @@
+@import 'tailwindcss';
+@import '@immich/ui/theme/default.css';
+
+@source "../../node_modules/@immich/ui";
+@source "./";
+
+@theme {
+  --color-mint-400: #2dd4bf;
+  --color-mint-500: #14b8a6;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #000000;
+    color: #ffffff;
+    font-family:
+      'PingFang SC',
+      'Hiragino Sans GB',
+      'Microsoft YaHei',
+      'GoogleSans',
+      system-ui,
+      -apple-system,
+      sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+.vh-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.vh-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
+.vh-safe-top {
+  padding-top: max(env(safe-area-inset-top, 0px), 0.75rem);
+}
+
+.vh-safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
+}
+
+.vh-safe-left {
+  padding-left: max(env(safe-area-inset-left, 0px), 1rem);
+}
+
+.vh-safe-right {
+  padding-right: max(env(safe-area-inset-right, 0px), 0.75rem);
+}

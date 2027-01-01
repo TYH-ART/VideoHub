@@ -1,0 +1,22 @@
+[tasks.build]
+run = "../node_modules/.bin/vite build"
+
+[tasks.check]
+run = [
+  "../node_modules/.bin/tsc --noEmit -p ./tsconfig.json",
+  "../node_modules/.bin/svelte-check --tsconfig ./tsconfig.json --fail-on-warnings --compiler-warnings 'state_referenced_locally:ignore'",
+]
+
+[tasks."test:unit"]
+run = "../node_modules/.bin/vitest run --config ./vitest.config.ts"
+
+[tasks."test:e2e"]
+depends = [":build"]
+run = "../node_modules/.bin/playwright test -c ./playwright.config.ts"
+
+[tasks.test]
+run = [
+  { task = ":check" },
+  { task = ":test:unit" },
+  { task = ":test:e2e" },
+]

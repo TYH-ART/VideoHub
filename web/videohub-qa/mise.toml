@@ -1,0 +1,2 @@
+[tasks.smoke]
+run = "node ./smoke.mjs"

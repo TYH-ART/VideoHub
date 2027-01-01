@@ -1,0 +1,7 @@
+dist
+test-results
+playwright-report
+.vitest
+coverage
+node_modules
+.DS_Store

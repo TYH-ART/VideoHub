@@ -9,9 +9,13 @@ import {
   getNextIndex,
   getPreloadTarget,
   getPrevIndex,
+  getResumeTimeFromHistory,
   mergeDouyinVideos,
+  readVideoHistory,
   wrapIndex,
+  writeVideoHistoryEntry,
   type PlaybackErrorState,
+  type VideoHistoryEntry,
   type VideoHubFilter,
   type VideoHubItem,
   type VideoLoadStatus,
@@ -21,6 +25,7 @@ export const SWIPE_COOLDOWN_MS = 380;
 export const WHEEL_COOLDOWN_MS = 460;
 export const KEY_COOLDOWN_MS = 180;
 export const SEARCH_PAGE_SIZE = 250;
+export const HISTORY_THROTTLE_MS = 2000;
 
 export class VideoHubController {
   items = $state<VideoHubItem[]>([]);
@@ -45,9 +50,12 @@ export class VideoHubController {
   pendingFavoriteIds = $state<Record<string, boolean>>({});
   isLoadingMore = $state(false);
   paginationError = $state<string | null>(null);
+  history = $state<Record<string, VideoHistoryEntry>>({});
 
   #abortController: AbortController | null = null;
   #lastSwitchTimestamp = 0;
+  #lastRecordTimestamp = 0;
+  #lastRecordedAssetId: string | null = null;
   #nextPage: number | undefined = 1;
   #nextCursor: string | undefined = undefined;
   #visitedTokens = new SvelteSet<string>();
@@ -82,7 +90,50 @@ export class VideoHubController {
     return counts;
   });
 
+  loadHistory(): void {
+    const userId = authManager.authenticated ? authManager.user.id : null;
+    this.history = readVideoHistory(userId);
+  }
+
+  getResumeTime(item: VideoHubItem): number {
+    return getResumeTimeFromHistory(this.history, item);
+  }
+
+  recordWatchProgress(
+    item: VideoHubItem | null | undefined,
+    time: number,
+    duration: number,
+    force = false,
+  ): void {
+    if (!item) {
+      return;
+    }
+    const userId = authManager.authenticated ? authManager.user.id : null;
+    if (!userId) {
+      return;
+    }
+    const safeTime = Number.isFinite(time) && time >= 0 ? time : 0;
+    const safeDuration = Number.isFinite(duration) && duration >= 0 ? duration : 0;
+    const hasExisting = Boolean(this.history[item.asset.id]);
+    if (safeTime <= 0.5 && !hasExisting) {
+      return;
+    }
+    const now = Date.now();
+    if (!force && this.#lastRecordedAssetId === item.asset.id && now - this.#lastRecordTimestamp < HISTORY_THROTTLE_MS) {
+      return;
+    }
+    this.#lastRecordTimestamp = now;
+    this.#lastRecordedAssetId = item.asset.id;
+    this.history = writeVideoHistoryEntry(userId, item.asset.id, safeTime, safeDuration, now);
+  }
+
+  flushCurrentWatchProgress(): void {
+    this.recordWatchProgress(this.currentItem, this.currentTime, this.duration, true);
+  }
+
   async loadFeed(): Promise<void> {
+    this.flushCurrentWatchProgress();
+    this.loadHistory();
     this.#abortController?.abort();
     const controller = new AbortController();
     this.#abortController = controller;
@@ -217,6 +268,7 @@ export class VideoHubController {
   }
 
   destroy(): void {
+    this.flushCurrentWatchProgress();
     this.#abortController?.abort();
     this.#abortController = null;
   }
@@ -234,6 +286,7 @@ export class VideoHubController {
     if (this.activeFilter === filter) {
       return;
     }
+    this.flushCurrentWatchProgress();
     this.activeFilter = filter;
     this.currentIndex = 0;
     this.resetPlaybackState();
@@ -241,6 +294,7 @@ export class VideoHubController {
   }
 
   setSearchQuery(query: string): void {
+    this.flushCurrentWatchProgress();
     this.searchQuery = query;
     this.currentIndex = 0;
     this.resetPlaybackState();
@@ -262,6 +316,7 @@ export class VideoHubController {
     if (now - this.#lastSwitchTimestamp < cooldownMs) {
       return false;
     }
+    this.flushCurrentWatchProgress();
     this.#lastSwitchTimestamp = now;
     this.lastDirection = direction;
     this.transitionVersion += 1;

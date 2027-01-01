@@ -26,6 +26,7 @@
   let suppressClickUntil = 0;
   let showUnmuteHint = $state(false);
   let unmuteHintTimer: ReturnType<typeof setTimeout> | undefined;
+  let restoredKey = '';
 
   let wheelAccumulator = 0;
   let lastWheelAt = 0;
@@ -199,6 +200,20 @@
     }
   }
 
+  function restoreSavedPosition(video: HTMLVideoElement) {
+    const resumeKey = `${currentItem.asset.id}:${controller.retryVersion}`;
+    if (restoredKey === resumeKey) {
+      return;
+    }
+    restoredKey = resumeKey;
+    const savedTime = controller.getResumeTime(currentItem);
+    const videoDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    if (savedTime > 0.5 && (videoDuration <= 0 || savedTime < Math.max(0, videoDuration - 1.5))) {
+      video.currentTime = savedTime;
+      controller.currentTime = savedTime;
+    }
+  }
+
   function isInsideNoGesture(target: EventTarget | null): boolean {
     return target instanceof Element && target.closest('[data-no-gesture]') !== null;
   }
@@ -305,10 +320,14 @@
     cleanups.push(
       on(document, 'visibilitychange', () => {
         if (document.hidden) {
+          controller.flushCurrentWatchProgress();
           activeVideoEl?.pause();
           controller.isPlaying = false;
           controller.isBuffering = false;
         }
+      }),
+      on(window, 'pagehide', () => {
+        controller.flushCurrentWatchProgress();
       }),
     );
 
@@ -321,6 +340,7 @@
 
   onDestroy(() => {
     clearTimeout(unmuteHintTimer);
+    controller.flushCurrentWatchProgress();
     releaseVideoElement(activeVideoEl);
   });
 </script>
@@ -353,6 +373,7 @@
         muted={controller.isMuted}
         preload="auto"
         onloadedmetadata={(event) => {
+          restoreSavedPosition(event.currentTarget);
           syncProgress(event.currentTarget);
         }}
         oncanplay={() => {
@@ -369,9 +390,15 @@
         onpause={() => {
           controller.isPlaying = false;
           controller.isBuffering = false;
+          controller.flushCurrentWatchProgress();
+        }}
+        onseeked={(event) => {
+          syncProgress(event.currentTarget);
+          controller.flushCurrentWatchProgress();
         }}
         ontimeupdate={(event) => {
           syncProgress(event.currentTarget);
+          controller.recordWatchProgress(currentItem, controller.currentTime, controller.duration);
         }}
         onprogress={(event) => {
           syncProgress(event.currentTarget);

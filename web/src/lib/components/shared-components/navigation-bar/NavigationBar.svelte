@@ -70,7 +70,7 @@
         }}
         class="sidebar:hidden"
       />
-      <a data-sveltekit-preload-data="hover" href={Route.photos()}>
+      <a data-sveltekit-preload-data="hover" href={Route.hub()}>
         <VideoHubLogo variant={mediaQueryManager.isFullSidebar ? 'inline' : 'icon'} class="max-md:h-9 max-md:w-9" />
       </a>
     </div>

@@ -3,3 +3,6 @@ run = "node ./smoke.mjs"
 
 [tasks.native]
 run = "node ./native.mjs"
+
+[tasks.home]
+run = "node ./home.mjs"

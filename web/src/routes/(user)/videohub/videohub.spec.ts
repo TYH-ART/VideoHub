@@ -11,9 +11,13 @@ import {
   getOriginalVideoUrl,
   getPreloadTarget,
   getPrevIndex,
+  getResumeTimeFromHistory,
+  getVideoHistoryStorageKey,
   parseDouyinDescription,
+  readVideoHistory,
   releaseVideoElement,
   wrapIndex,
+  writeVideoHistoryEntry,
 } from './videohub.ts';
 
 describe('videohub utilities', () => {
@@ -188,5 +192,34 @@ describe('videohub utilities', () => {
     expect(getFilterLabel('liked')).toBe('点赞');
     expect(getFilterLabel('bookmarked')).toBe('收藏目录');
     expect(getFilterLabel('favorites')).toBe('收藏夹');
+  });
+
+  it('persists watch history under videohub:history:<userId> and resolves resume positions safely', () => {
+    localStorage.clear();
+    expect(getVideoHistoryStorageKey('user-1')).toBe('videohub:history:user-1');
+
+    const written = writeVideoHistoryEntry('user-1', 'asset-1', 24.5, 120, 1700000000000);
+    expect(written['asset-1']).toEqual({ time: 24.5, duration: 120, at: 1700000000000 });
+    expect(readVideoHistory('user-1')).toEqual({
+      'asset-1': { time: 24.5, duration: 120, at: 1700000000000 },
+    });
+
+    const asset1 = factory.asset({
+      id: 'asset-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/douyin/liked/7321098765432109001.mp4',
+    });
+    const [item1] = collectDouyinVideos([asset1]);
+    expect(getResumeTimeFromHistory(readVideoHistory('user-1'), item1)).toBe(24.5);
+
+    writeVideoHistoryEntry('user-1', 'asset-1', 119.2, 120, 1700000005000);
+    expect(getResumeTimeFromHistory(readVideoHistory('user-1'), item1)).toBe(0);
+
+    writeVideoHistoryEntry('user-1', 'asset-1', 0.3, 120, 1700000006000);
+    expect(getResumeTimeFromHistory(readVideoHistory('user-1'), item1)).toBe(0);
+
+    localStorage.setItem(getVideoHistoryStorageKey('user-bad'), 'not-json');
+    expect(readVideoHistory('user-bad')).toEqual({});
+    localStorage.clear();
   });
 });

@@ -14,6 +14,7 @@ import {
   mdiCrosshairsGps,
   mdiFolderOutline,
   mdiHeartOutline,
+  mdiHomeOutline,
   mdiImageAlbum,
   mdiImageMultipleOutline,
   mdiImageSizeSelectLarge,
@@ -77,6 +78,11 @@ export const getPagesProvider = ($t: MessageFormatter) => {
   ].map((route) => ({ ...route, $if: () => authManager.authenticated && authManager.user.isAdmin }));
 
   const userPages: ActionItem[] = [
+    {
+      title: $t('home'),
+      icon: mdiHomeOutline,
+      href: Route.hub(),
+    },
     {
       title: $t('photos'),
       icon: mdiImageMultipleOutline,

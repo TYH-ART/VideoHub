@@ -8,6 +8,7 @@
     mdiCheck,
     mdiChevronDown,
     mdiClose,
+    mdiHomeOutline,
     mdiMagnify,
     mdiRefresh,
   } from '@mdi/js';
@@ -75,6 +76,17 @@
           <span>照片</span>
         </a>
       {/if}
+
+      <a
+        href={Route.hub()}
+        data-testid="back-home"
+        aria-label="返回首页"
+        onclick={(event) => event.stopPropagation()}
+        class="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md transition hover:border-teal-400/50 hover:bg-teal-400/15 hover:text-teal-200 active:scale-95"
+      >
+        <Icon icon={mdiHomeOutline} size="1rem" aria-hidden />
+        <span>首页</span>
+      </a>
 
       <div class="flex items-center gap-2">
         <div

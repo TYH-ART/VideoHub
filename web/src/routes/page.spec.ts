@@ -1,5 +1,6 @@
 import { queryClient } from '#lib/queries/client.ts';
 import { getServerConfigQuery } from '#lib/queries/server-info.query.ts';
+import { Route } from '#lib/route.ts';
 import { lang } from '#lib/stores/preferences.store.ts';
 import { test } from '#test/unit/fixtures.ts';
 import { get } from 'svelte/store';
@@ -24,4 +25,8 @@ test('starts the database restore flow', async ({ data, render, settle, api, app
   } finally {
     lang.set(previous);
   }
+});
+
+test('redirects authenticated users to the home page', async ({ render }) => {
+  await expect(render(Page, load)).rejects.toThrow(`redirected to ${Route.hub()}`);
 });

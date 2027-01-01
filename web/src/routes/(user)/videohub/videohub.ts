@@ -58,6 +58,12 @@ export interface VideoHubItem {
   publishedAt: string;
 }
 
+export interface VideoHistoryEntry {
+  time: number;
+  duration: number;
+  at: number;
+}
+
 export interface ReleasableVideoElement {
   pause?: () => void;
   removeAttribute: (name: string) => void;
@@ -300,6 +306,104 @@ export function getOriginalVideoUrl(asset: AssetResponseDto): string {
     getAssetUrl({ asset, forceOriginal: true }) ??
     getAssetMediaUrl({ id: asset.id, size: 'original', cacheKey: asset.thumbhash })
   );
+}
+
+export function getVideoHistoryStorageKey(userId: string): string {
+  return `videohub:history:${userId}`;
+}
+
+function isValidHistoryEntry(value: unknown): value is VideoHistoryEntry {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.time === 'number' &&
+    Number.isFinite(candidate.time) &&
+    candidate.time >= 0 &&
+    typeof candidate.duration === 'number' &&
+    Number.isFinite(candidate.duration) &&
+    candidate.duration >= 0 &&
+    typeof candidate.at === 'number' &&
+    Number.isFinite(candidate.at)
+  );
+}
+
+export function readVideoHistory(userId: string | null | undefined): Record<string, VideoHistoryEntry> {
+  if (!userId || typeof localStorage === 'undefined') {
+    return {};
+  }
+  try {
+    const raw = localStorage.getItem(getVideoHistoryStorageKey(userId));
+    if (!raw) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, VideoHistoryEntry> = {};
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (isValidHistoryEntry(entry)) {
+        result[key] = {
+          time: entry.time,
+          duration: entry.duration,
+          at: entry.at,
+        };
+      }
+    }
+    return result;
+  } catch (error) {
+    const _ = error;
+    return {};
+  }
+}
+
+export function writeVideoHistoryEntry(
+  userId: string | null | undefined,
+  assetId: string,
+  time: number,
+  duration: number,
+  now = Date.now(),
+): Record<string, VideoHistoryEntry> {
+  if (!userId || !assetId || typeof localStorage === 'undefined') {
+    return {};
+  }
+  const next = readVideoHistory(userId);
+  const safeTime = Number.isFinite(time) && time >= 0 ? time : 0;
+  const safeDuration = Number.isFinite(duration) && duration >= 0 ? duration : 0;
+  next[assetId] = {
+    time: safeTime,
+    duration: safeDuration,
+    at: now,
+  };
+  try {
+    localStorage.setItem(getVideoHistoryStorageKey(userId), JSON.stringify(next));
+  } catch (error) {
+    const _ = error;
+  }
+  return next;
+}
+
+export function getResumeTimeFromHistory(
+  history: Record<string, VideoHistoryEntry>,
+  item: Pick<VideoHubItem, 'asset' | 'assets' | 'douyinId'>,
+): number {
+  const candidateKeys = [item.asset.id, ...item.assets.map((entry) => entry.id), item.douyinId];
+  let matched: VideoHistoryEntry | undefined;
+  for (const key of candidateKeys) {
+    const entry = history[key];
+    if (entry && (!matched || entry.at > matched.at)) {
+      matched = entry;
+    }
+  }
+  if (!matched || matched.time <= 0.5) {
+    return 0;
+  }
+  if (matched.duration > 3 && matched.time >= matched.duration - 1.5) {
+    return 0;
+  }
+  return matched.time;
 }
 
 export function releaseVideoElement(video: ReleasableVideoElement | null | undefined): void {

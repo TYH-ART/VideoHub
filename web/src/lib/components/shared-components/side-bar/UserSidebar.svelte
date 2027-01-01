@@ -20,6 +20,8 @@
     mdiFolderOutline,
     mdiHeart,
     mdiHeartOutline,
+    mdiHome,
+    mdiHomeOutline,
     mdiImageAlbum,
     mdiImageMultiple,
     mdiImageMultipleOutline,
@@ -46,6 +48,8 @@
 </script>
 
 <Sidebar ariaLabel={$t('primary')}>
+  <NavbarItem title={$t('home')} href={Route.hub()} icon={mdiHomeOutline} activeIcon={mdiHome} />
+
   <NavbarItem title={$t('photos')} href={Route.photos()} icon={mdiImageMultipleOutline} activeIcon={mdiImageMultiple} />
 
   <NavbarItem title={$t('videohub')} href={Route.videohub()} icon={mdiVideoOutline} activeIcon={mdiVideo} />

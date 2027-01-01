@@ -1,0 +1,167 @@
+<script lang="ts">
+  import { Icon } from '@immich/ui';
+  import {
+    mdiAccountOutline,
+    mdiArrowLeft,
+    mdiChevronDown,
+    mdiChevronRight,
+    mdiChevronUp,
+    mdiClose,
+    mdiHeart,
+    mdiHeartOutline,
+    mdiStar,
+    mdiStarOutline,
+  } from '@mdi/js';
+  import type { Clip, HubModel } from './model.svelte.ts';
+  import { getPlayerSourceMeta } from './player-utils.ts';
+
+  interface Props {
+    hub: HubModel;
+    clip: Clip;
+    index: number;
+    total: number;
+    onClose: () => void;
+    onStep: (direction: 'next' | 'prev') => void;
+    onJumpAuthor: (author: string) => void;
+  }
+
+  let { hub, clip, index, total, onClose, onStep, onJumpAuthor }: Props = $props();
+
+  const sourceMeta = $derived(getPlayerSourceMeta(clip.source));
+  const preferenceLevel = $derived(hub.preference(clip));
+  const canStep = $derived(total > 1);
+
+  function toggleLike() {
+    hub.setPreference(clip, preferenceLevel === 1 ? 0 : 1);
+  }
+
+  function toggleSuperLike() {
+    hub.setPreference(clip, preferenceLevel === 2 ? 0 : 2);
+  }
+</script>
+
+<header
+  data-no-gesture
+  class="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#09090b]/92 px-3 pt-[max(env(safe-area-inset-top,0px),0.625rem)] pb-2.5 backdrop-blur-xl sm:gap-3 sm:px-5"
+>
+  <div class="flex min-w-0 items-center gap-2">
+    <button
+      type="button"
+      data-testid="player-close"
+      aria-label="关闭播放器"
+      onclick={onClose}
+      class="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/14 bg-white/8 px-3 py-1.5 text-xs font-medium text-white transition hover:border-white/28 hover:bg-white/14 active:scale-95"
+    >
+      <Icon icon={mdiArrowLeft} size="1rem" aria-hidden />
+      <span>返回</span>
+    </button>
+
+    <span
+      data-testid="player-source-badge"
+      class="inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-medium {sourceMeta.badgeClass}"
+    >
+      {sourceMeta.label}
+    </span>
+
+    {#if clip.author}
+      <button
+        type="button"
+        data-testid="player-author-jump"
+        aria-label={`进入作者 ${clip.author} 主页`}
+        onclick={() => onJumpAuthor(clip.author)}
+        class="inline-flex min-w-0 max-w-44 items-center gap-1 rounded-full border border-white/12 bg-white/6 px-2.5 py-1 text-xs font-medium text-white/90 transition hover:border-teal-400/50 hover:bg-teal-400/15 hover:text-teal-200 active:scale-95 sm:max-w-56"
+      >
+        <Icon icon={mdiAccountOutline} size="0.95rem" class="shrink-0 text-white/65" aria-hidden />
+        <span class="truncate">{clip.author}</span>
+        <Icon icon={mdiChevronRight} size="0.9rem" class="shrink-0 text-white/50" aria-hidden />
+      </button>
+    {/if}
+  </div>
+
+  {#if clip.title}
+    <h2
+      data-testid="player-header-title"
+      class="hidden min-w-0 flex-1 truncate px-3 text-center text-sm font-medium text-white/90 lg:block"
+    >
+      {clip.title}
+    </h2>
+  {/if}
+
+  <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+    {#if total > 0}
+      <span
+        data-testid="player-counter"
+        class="hidden rounded-full border border-white/10 bg-white/6 px-2.5 py-1 text-xs font-medium text-white/70 tabular-nums sm:inline-flex"
+      >
+        {index + 1} / {total}
+      </span>
+    {/if}
+
+    <div class="flex items-center gap-1">
+      <button
+        type="button"
+        data-testid="player-prev"
+        aria-label="上一条同来源视频"
+        disabled={!canStep}
+        onclick={() => onStep('prev')}
+        class="flex size-8 items-center justify-center rounded-full border border-white/12 bg-white/6 text-white/85 transition hover:border-teal-400/50 hover:text-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <Icon icon={mdiChevronUp} size="1.15rem" aria-hidden />
+      </button>
+      <button
+        type="button"
+        data-testid="player-next"
+        aria-label="下一条同来源视频"
+        disabled={!canStep}
+        onclick={() => onStep('next')}
+        class="flex size-8 items-center justify-center rounded-full border border-white/12 bg-white/6 text-white/85 transition hover:border-teal-400/50 hover:text-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <Icon icon={mdiChevronDown} size="1.15rem" aria-hidden />
+      </button>
+    </div>
+
+    <button
+      type="button"
+      data-testid="player-like"
+      aria-label={preferenceLevel === 1 ? '取消喜欢' : '喜欢'}
+      aria-pressed={preferenceLevel === 1}
+      onclick={toggleLike}
+      class={[
+        'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition active:scale-95',
+        preferenceLevel === 1
+          ? 'border-rose-400/65 bg-rose-500/20 text-rose-300 shadow-[0_0_16px_rgba(244,63,94,0.24)]'
+          : 'border-white/12 bg-white/6 text-white/85 hover:border-white/25 hover:bg-white/12',
+      ]}
+    >
+      <Icon icon={preferenceLevel === 1 ? mdiHeart : mdiHeartOutline} size="1rem" aria-hidden />
+      <span class="hidden md:inline">喜欢</span>
+    </button>
+
+    <button
+      type="button"
+      data-testid="player-super-like"
+      aria-label={preferenceLevel === 2 ? '取消特别喜欢' : '特别喜欢'}
+      aria-pressed={preferenceLevel === 2}
+      onclick={toggleSuperLike}
+      class={[
+        'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition active:scale-95',
+        preferenceLevel === 2
+          ? 'border-amber-400/70 bg-amber-400/20 text-amber-300 shadow-[0_0_16px_rgba(250,204,21,0.24)]'
+          : 'border-white/12 bg-white/6 text-white/85 hover:border-white/25 hover:bg-white/12',
+      ]}
+    >
+      <Icon icon={preferenceLevel === 2 ? mdiStar : mdiStarOutline} size="1rem" aria-hidden />
+      <span class="hidden md:inline">特别喜欢</span>
+    </button>
+
+    <button
+      type="button"
+      data-testid="player-close-icon"
+      aria-label="关闭"
+      onclick={onClose}
+      class="hidden size-8 items-center justify-center rounded-full border border-white/12 bg-white/6 text-white/80 transition hover:border-white/28 hover:bg-white/14 hover:text-white active:scale-95 sm:flex"
+    >
+      <Icon icon={mdiClose} size="1.05rem" aria-hidden />
+    </button>
+  </div>
+</header>

@@ -59,6 +59,8 @@ export const Route = {
   // folders
   folders: (params?: { path?: string }) => '/folders' + asQueryString(params),
 
+  hub: () => '/home',
+
   // libraries
   libraries: () => '/admin/library-management',
   newLibrary: () => '/admin/library-management/new',

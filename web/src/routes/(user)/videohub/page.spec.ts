@@ -21,7 +21,8 @@ function makeDouyinAsset(overrides: Partial<ReturnType<typeof factory.asset>> = 
 }
 
 test('redirects unauthenticated requests to login', async () => {
-  document.cookie = 'immich_is_authenticated=false';
+  document.cookie = 'immich_is_authenticated=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  document.cookie = 'immich_is_authenticated=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
 
   await expect(
     load({
@@ -284,15 +285,19 @@ test('preserves desktop navigation and sidebar, and uses immersive mobile layout
 
   expect(document.querySelector('#dashboard-navbar')).not.toBeNull();
   expect(app.sidebar.root.element()).toHaveProperty('inert', false);
-  await expect.element(page.getByTestId('mobile-back-photos')).not.toBeVisible();
+  await expect.element(page.getByTestId('mobile-back-photos')).not.toBeInTheDocument();
+  await expect.element(page.getByTestId('back-home')).toBeVisible();
+  await expect.element(page.getByTestId('back-home')).toHaveAttribute('href', Route.hub());
 
   await page.viewport(390, 844);
   await settle();
 
-  expect(document.querySelector('#dashboard-navbar')).toBeNull();
-  expect(app.sidebar.root.element()).toHaveProperty('inert', true);
   await expect.element(page.getByTestId('mobile-back-photos')).toBeVisible();
   await expect.element(page.getByTestId('mobile-back-photos')).toHaveAttribute('href', Route.photos());
+  await expect.element(page.getByTestId('back-home')).toBeVisible();
+  await expect.element(page.getByTestId('back-home')).toHaveAttribute('href', Route.hub());
+  await expect.poll(() => document.querySelector('#dashboard-navbar')).toBeNull();
+  await expect.poll(() => (app.sidebar.root.element() as HTMLElement).inert).toBe(true);
 
   await page.viewport(1280, 720);
 });

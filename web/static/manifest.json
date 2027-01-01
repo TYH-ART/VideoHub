@@ -18,12 +18,16 @@
     }
   ],
   "lang": "en",
-  "name": "Immich",
-  "short_name": "Immich",
+  "name": "VideoHub",
+  "short_name": "VideoHub",
   "shortcuts": [
     {
       "name": "Photos",
       "url": "/photos"
+    },
+    {
+      "name": "VideoHub",
+      "url": "/videohub"
     },
     {
       "name": "Albums",

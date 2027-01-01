@@ -1,3 +1,13 @@
+# VideoHub
+
+基于上游 [Immich](https://github.com/immich-app/immich) 构建的本地短视频浏览与只读媒体库接入项目，支持原片无转码直出播放及抖音离线元数据的只读同步。
+
+- [原生 Immich 接入说明](videohub/native/README.md)
+
+> 上游来源：本项目衍生自 [immich-app/immich](https://github.com/immich-app/immich)（AGPL-3.0）。以下保留上游原版 README 原文。
+
+---
+
 <p align="center"> 
   <br/>
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg?color=3F51B5&style=for-the-badge&label=License&logoColor=000000&labelColor=ececec" alt="License: AGPLv3"></a>

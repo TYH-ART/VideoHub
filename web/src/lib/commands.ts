@@ -30,6 +30,7 @@ import {
   mdiThemeLightDark,
   mdiToolboxOutline,
   mdiTrashCanOutline,
+  mdiVideoOutline,
   mdiWrench,
 } from '@mdi/js';
 import type { MessageFormatter } from 'svelte-i18n';
@@ -80,6 +81,12 @@ export const getPagesProvider = ($t: MessageFormatter) => {
       title: $t('photos'),
       icon: mdiImageMultipleOutline,
       href: Route.photos(),
+    },
+    {
+      title: $t('videohub'),
+      icon: mdiVideoOutline,
+      href: Route.videohub(),
+      $if: () => authManager.authenticated,
     },
     {
       title: $t('explore'),

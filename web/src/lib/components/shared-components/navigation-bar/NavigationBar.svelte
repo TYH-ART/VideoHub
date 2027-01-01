@@ -14,12 +14,13 @@
   import { getGlobalActions } from '#lib/services/app.service.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { sidebarStore } from '#lib/stores/sidebar.svelte.ts';
-  import { ActionButton, Button, IconButton, Logo } from '@immich/ui';
-  import { mdiBellBadge, mdiBellOutline, mdiMagnify, mdiMenu, mdiTrayArrowUp } from '@mdi/js';
+  import { ActionButton, Button, Icon, IconButton } from '@immich/ui';
+  import { mdiBellBadge, mdiBellOutline, mdiMagnify, mdiMenu, mdiTrayArrowUp, mdiVideo, mdiVideoOutline } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import { page } from '$app/state';
   import ThemeButton from '../ThemeButton.svelte';
   import UserAvatar from '../UserAvatar.svelte';
+  import VideoHubLogo from '../VideoHubLogo.svelte';
   import AccountInfoPanel from './AccountInfoPanel.svelte';
 
   type Props = {
@@ -45,11 +46,11 @@
 <nav id="dashboard-navbar" class="h-(--navbar-height) w-dvw text-sm max-md:h-(--navbar-height-md)">
   <SkipLink text={$t('skip_to_content')} />
   <div
-    class="grid h-full grid-cols-[--spacing(32)_auto] items-center py-2 sidebar:grid-cols-[--spacing(64)_auto] {noBorder
+    class="grid h-full grid-cols-[auto_1fr] items-center py-2 sidebar:grid-cols-[--spacing(64)_auto] {noBorder
       ? ''
       : 'border-b'}"
   >
-    <div class="mx-4 flex flex-row items-center gap-1">
+    <div class="mx-2 flex flex-row items-center gap-1 sm:mx-4">
       <IconButton
         id={menuButtonId}
         shape="round"
@@ -70,15 +71,35 @@
         class="sidebar:hidden"
       />
       <a data-sveltekit-preload-data="hover" href={Route.photos()}>
-        <Logo variant={mediaQueryManager.isFullSidebar ? 'inline' : 'icon'} class="max-md:h-12" />
+        <VideoHubLogo variant={mediaQueryManager.isFullSidebar ? 'inline' : 'icon'} class="max-md:h-9 max-md:w-9" />
       </a>
     </div>
-    <div class="flex justify-between gap-4 pe-6 lg:gap-8">
+    <div class="flex justify-between gap-2 pe-2 sm:gap-4 sm:pe-6 lg:gap-8">
       <div class="hidden w-full max-w-5xl flex-1 sm:block tall:ps-0">
         <SearchBar grayTheme={true} />
       </div>
 
-      <section class="flex w-full place-items-center justify-end gap-1 sm:w-auto md:gap-2">
+      <section class="flex w-full place-items-center justify-end gap-0.5 sm:w-auto sm:gap-1 md:gap-2">
+        {#if authManager.authenticated && !page.url.pathname.includes('/admin')}
+          <a
+            data-sveltekit-preload-data="hover"
+            href={Route.videohub()}
+            aria-current={page.url.pathname.startsWith(Route.videohub()) ? 'page' : undefined}
+            class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold transition-colors sidebar:hidden {page.url.pathname.startsWith(
+              Route.videohub(),
+            )
+              ? 'bg-primary text-light shadow-sm'
+              : 'bg-primary/15 text-primary hover:bg-primary/25'}"
+          >
+            <Icon
+              icon={page.url.pathname.startsWith(Route.videohub()) ? mdiVideo : mdiVideoOutline}
+              size="1.1rem"
+              aria-hidden
+            />
+            <span>{$t('videohub')}</span>
+          </a>
+        {/if}
+
         <IconButton
           color="secondary"
           shape="round"

@@ -139,6 +139,8 @@ export const Route = {
   largeFileUtility: () => '/utilities/large-files',
   geolocationUtility: () => '/utilities/geolocation',
 
+  videohub: () => '/videohub',
+
   // workflows
   workflows: () => '/workflows',
   viewWorkflow: ({ id }: { id: string }) => `/workflows/${id}`,

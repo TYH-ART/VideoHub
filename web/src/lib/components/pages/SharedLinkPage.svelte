@@ -3,6 +3,7 @@
   import IndividualSharedViewer from '#lib/components/share-page/IndividualSharedViewer.svelte';
   import ControlAppBar from '#lib/components/shared-components/ControlAppBar.svelte';
   import ThemeButton from '#lib/components/shared-components/ThemeButton.svelte';
+  import VideoHubLogo from '#lib/components/shared-components/VideoHubLogo.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { createMutation } from '#lib/queries/client.ts';
@@ -10,7 +11,7 @@
   import { setSharedLink } from '#lib/utils.ts';
   import { navigate } from '#lib/utils/navigation.ts';
   import { SharedLinkType, type AssetResponseDto, type SharedLinkResponseDto } from '@immich/sdk';
-  import { Button, Logo, PasswordInput } from '@immich/ui';
+  import { Button, PasswordInput } from '@immich/ui';
   import { onDestroy, tick } from 'svelte';
   import { t } from 'svelte-i18n';
 
@@ -45,7 +46,7 @@
     sharedLink = link;
     setSharedLink(link);
     passwordRequired = false;
-    title = (link.album ? link.album.albumName : $t('public_share')) + ' - Immich';
+    title = (link.album ? link.album.albumName : $t('public_share')) + ' - VideoHub';
     await tick();
     await navigate(
       { targetRoute: 'current', assetId: null, assetGridRouteSearchParams: assetViewerManager.gridScrollTarget },
@@ -87,7 +88,7 @@
     <ControlAppBar>
       {#snippet leading()}
         <a data-sveltekit-preload-data="hover" class="ms-4" href="/">
-          <Logo variant="inline" />
+          <VideoHubLogo variant="inline" />
         </a>
       {/snippet}
 

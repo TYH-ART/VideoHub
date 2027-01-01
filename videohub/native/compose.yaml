@@ -1,0 +1,53 @@
+name: videohub-native
+
+services:
+  server:
+    image: ${VH_SERVER_IMAGE:-ghcr.io/immich-app/immich-server:v4.0.1}
+    ports:
+      - 127.0.0.1:18474:2283
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: ${VH_DB_USERNAME:-postgres}
+      DB_PASSWORD: ${VH_DB_PASSWORD:?VH_DB_PASSWORD is required}
+      DB_DATABASE_NAME: ${VH_DB_DATABASE_NAME:-immich}
+      DB_VECTOR_EXTENSION: vectorchord
+      REDIS_HOSTNAME: redis
+    volumes:
+      - videohub_native_data:/data
+      - videohub_native_cache:/cache
+      - ../../web/build:/build/www:ro
+      - ${VH_DOUYIN_DATA:?VH_DOUYIN_DATA is required}/点赞/视频:/videohub/douyin/liked:ro
+      - ${VH_DOUYIN_DATA:?VH_DOUYIN_DATA is required}/收藏/视频:/videohub/douyin/bookmarked:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      disable: false
+
+  redis:
+    image: ${VH_REDIS_IMAGE:-docker.io/valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7}
+    healthcheck:
+      test: redis-cli ping | grep -q PONG || exit 1
+    restart: unless-stopped
+
+  database:
+    image: ${VH_DB_IMAGE:-ghcr.io/immich-app/postgres:19-vectorchord1.5.0}
+    environment:
+      POSTGRES_PASSWORD: ${VH_DB_PASSWORD:?VH_DB_PASSWORD is required}
+      POSTGRES_USER: ${VH_DB_USERNAME:-postgres}
+      POSTGRES_DB: ${VH_DB_DATABASE_NAME:-immich}
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+    volumes:
+      - videohub_native_pgdata:/var/lib/postgresql/data
+    shm_size: 128mb
+    restart: unless-stopped
+    healthcheck:
+      disable: false
+
+volumes:
+  videohub_native_data:
+  videohub_native_cache:
+  videohub_native_pgdata:

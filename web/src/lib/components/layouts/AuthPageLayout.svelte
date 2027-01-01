@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Card, CardBody, CardHeader, Heading, Logo, VStack, immichLogo } from '@immich/ui';
+  import VideoHubLogo from '#lib/components/shared-components/VideoHubLogo.svelte';
+  import { Card, CardBody, CardHeader, Heading, VStack } from '@immich/ui';
   import type { Snippet } from 'svelte';
 
   interface Props {
@@ -15,10 +16,10 @@
 <section class="relative isolate flex min-h-dvh min-w-dvw items-center justify-center">
   {#if withBackdrop}
     <div class="absolute -z-10 flex size-full place-content-center place-items-center">
-      <img
-        src={immichLogo}
-        class="mx-auto mb-2 h-full max-w-(--breakpoint-md) overflow-hidden antialiased"
-        alt="Immich logo"
+      <VideoHubLogo
+        variant="icon"
+        size="landing"
+        class="mx-auto mb-2 h-full! w-full! max-w-(--breakpoint-md) overflow-hidden opacity-45 antialiased"
       />
       <div
         class="absolute inset-s-0 top-0 h-[99%] w-full bg-transparent backdrop-blur-[200px] dark:bg-immich-dark-bg/20"
@@ -30,8 +31,10 @@
     {#if withHeader}
       <CardHeader class="mt-6">
         <VStack>
-          <Logo variant="icon" size="giant" />
-          <Heading size="large" class="font-semibold" color="primary" tag="h1">{title}</Heading>
+          <VideoHubLogo variant="inline" size="large" />
+          {#if title}
+            <Heading size="large" class="font-semibold" color="primary" tag="h1">{title}</Heading>
+          {/if}
         </VStack>
       </CardHeader>
     {/if}

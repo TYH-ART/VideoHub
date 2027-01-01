@@ -1,2 +1,5 @@
 [tasks.smoke]
 run = "node ./smoke.mjs"
+
+[tasks.native]
+run = "node ./native.mjs"

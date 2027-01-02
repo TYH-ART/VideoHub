@@ -2,7 +2,7 @@ import { test } from '#test/unit/fixtures.ts';
 import { tick } from 'svelte';
 import { expect, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import '../../../app.css';
 import VideoHubTopBar from '../videohub/VideoHubTopBar.svelte';
 import { VideoHubController } from '../videohub/videohub-state.svelte.ts';
@@ -211,5 +211,85 @@ test('platform tools are available directly in the platform grid', async ({ rout
   await expect.element(panel.getByRole('button', { name: '回收站', exact: true })).not.toBeInTheDocument();
   await panel.getByRole('button', { name: '列表视图' }).click();
   await expect.element(panel.getByRole('button', { name: '列表视图' })).toHaveAttribute('aria-pressed', 'true');
+  hub.destroy();
+});
+
+test('expands desktop search leftward next to favorites without shifting right icons and collapses on Escape, outside click, or toggle', async () => {
+  await page.viewport(1280, 800);
+  const hub = new HubModel();
+  await render(HomeTopBar, { hub });
+
+  const desktopSearch = page.getByTestId('desktop-search');
+  const favoritesLink = page.getByRole('navigation', { name: '个人导航' }).getByRole('link', { name: '收藏' });
+  const trigger = desktopSearch.getByRole('button', { name: '展开搜索' });
+
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'false');
+  await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
+
+  const favoritesBefore = favoritesLink.element().getBoundingClientRect();
+  const triggerBefore = trigger.element().getBoundingClientRect();
+  expect(triggerBefore.right).toBeLessThanOrEqual(favoritesBefore.left);
+
+  await trigger.click();
+  await tick();
+
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'true');
+  const collapseTrigger = desktopSearch.getByRole('button', { name: '收起搜索' });
+  await expect.element(collapseTrigger).toHaveAttribute('aria-expanded', 'true');
+
+  const input = desktopSearch.getByRole('searchbox', { name: '搜索视频、作者、标签' });
+  await expect.element(input).toHaveFocus();
+
+  const favoritesAfter = favoritesLink.element().getBoundingClientRect();
+  const triggerAfter = collapseTrigger.element().getBoundingClientRect();
+  expect(Math.round(favoritesAfter.x)).toBe(Math.round(favoritesBefore.x));
+  expect(Math.round(triggerAfter.x)).toBe(Math.round(triggerBefore.x));
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
+
+  await input.fill('测试关键词');
+  expect(hub.query).toBe('测试关键词');
+  expect(hub.view).toBe('library');
+
+  await desktopSearch.getByRole('button', { name: '清空搜索' }).click();
+  expect(hub.query).toBe('');
+  await expect.element(input).toHaveFocus();
+
+  await userEvent.keyboard('{Escape}');
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'false');
+
+  await desktopSearch.getByRole('button', { name: '展开搜索' }).click();
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'true');
+  await page.getByTestId('hub-mark').click();
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'false');
+
+  await desktopSearch.getByRole('button', { name: '展开搜索' }).click();
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'true');
+  await desktopSearch.getByRole('button', { name: '收起搜索' }).click();
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'false');
+
+  hub.destroy();
+});
+
+test('keeps search usable without horizontal overflow on narrow desktop and mobile viewports', async () => {
+  await page.viewport(834, 844);
+  const hub = new HubModel();
+  const view = await render(HomeTopBar, { hub });
+  const desktopSearch = page.getByTestId('desktop-search');
+  await desktopSearch.getByRole('button', { name: '展开搜索' }).click();
+  await expect.element(desktopSearch).toHaveAttribute('data-open', 'true');
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(834);
+  await view.unmount();
+
+  await page.viewport(390, 844);
+  await render(HomeTopBar, { hub });
+  const mobileTrigger = page.getByRole('button', { name: '展开搜索' });
+  await mobileTrigger.click();
+  const mobileInput = page.getByRole('searchbox', { name: '搜索视频、作者、标签' });
+  await expect.element(mobileInput).toBeVisible();
+  await expect.element(mobileInput).toHaveFocus();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(mobileInput).not.toBeInTheDocument();
+
   hub.destroy();
 });

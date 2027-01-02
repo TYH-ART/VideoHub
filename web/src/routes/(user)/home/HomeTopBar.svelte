@@ -11,10 +11,13 @@
   import HubNav from './HubNav.svelte';
   import PlatformNav from './PlatformNav.svelte';
   import type { HubModel } from './model.svelte.ts';
+  import { navHop } from './nav-motion.ts';
 
   let { hub }: { hub: HubModel } = $props();
   let isAccountMenuOpen = $state(false);
+  let isDesktopSearchOpen = $state(false);
   let isMobileSearchOpen = $state(false);
+  let desktopSearchInput = $state<HTMLInputElement | undefined>(undefined);
   let mobileSearchInput = $state<HTMLInputElement | undefined>(undefined);
   let previousView = hub.view;
 
@@ -28,12 +31,20 @@
   $effect(() => {
     const currentView = hub.view;
     if (currentView === 'settings') {
+      isDesktopSearchOpen = false;
       isMobileSearchOpen = false;
     } else if (currentView !== previousView && currentView !== 'library') {
+      isDesktopSearchOpen = false;
       isMobileSearchOpen = false;
     }
     previousView = currentView;
   });
+
+  function focusDesktopSearch() {
+    void tick().then(() => {
+      desktopSearchInput?.focus();
+    });
+  }
 
   function focusMobileSearch() {
     void tick().then(() => {
@@ -64,8 +75,36 @@
 
   function clearSearch() {
     hub.query = '';
-    if (isMobileSearchOpen) {
+    if (isDesktopSearchOpen) {
+      focusDesktopSearch();
+    } else if (isMobileSearchOpen) {
       focusMobileSearch();
+    }
+  }
+
+  function openDesktopSearch() {
+    isAccountMenuOpen = false;
+    isDesktopSearchOpen = true;
+    focusDesktopSearch();
+  }
+
+  function closeDesktopSearch() {
+    isDesktopSearchOpen = false;
+    desktopSearchInput?.blur();
+  }
+
+  function toggleDesktopSearch() {
+    if (isDesktopSearchOpen) {
+      closeDesktopSearch();
+    } else {
+      openDesktopSearch();
+    }
+  }
+
+  function handleDesktopSearchKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      closeDesktopSearch();
     }
   }
 
@@ -88,6 +127,7 @@
 
   function markClick(event: MouseEvent) {
     isAccountMenuOpen = false;
+    isDesktopSearchOpen = false;
     isMobileSearchOpen = false;
     if (hub.hasAuthorPanel) {
       hub.authorsOpen = !hub.authorsOpen;
@@ -103,6 +143,7 @@
   }
 
   function handleToggleAccountMenu() {
+    isDesktopSearchOpen = false;
     isMobileSearchOpen = false;
     isAccountMenuOpen = !isAccountMenuOpen;
   }
@@ -168,43 +209,70 @@
       </form>
     {/if}
 
-    {#if canSearch}
-      <div class="hidden min-w-0 flex-1 justify-center sm:flex">
-        <form onsubmit={handleSearchSubmit} class="flex w-full max-w-[520px] items-center" role="search">
-          <div
-            class="flex h-10 w-full items-center rounded-full border border-white/[0.08] bg-[#18181b] pl-4 pr-1.5 transition focus-within:border-white/40 focus-within:bg-[#1e1e23]"
+    <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3 lg:gap-4">
+      {#if canSearch}
+        <div
+          class="desktop-search hidden items-center sm:flex"
+          data-testid="desktop-search"
+          data-open={isDesktopSearchOpen ? 'true' : 'false'}
+          {@attach clickOutside({
+            onOutclick: () => {
+              if (isDesktopSearchOpen) closeDesktopSearch();
+            },
+            onEscape: () => {
+              if (isDesktopSearchOpen) closeDesktopSearch();
+            },
+          })}
+        >
+          <form
+            onsubmit={handleSearchSubmit}
+            role="search"
+            class="search-shell flex h-10 items-center rounded-full"
+            class:open={isDesktopSearchOpen}
           >
-            <input
-              type="search"
-              value={hub.query}
-              oninput={(event) => handleSearchInput(event.currentTarget.value)}
-              placeholder="搜索视频、作者、标签"
-              aria-label="搜索视频、作者、标签"
-              class="min-w-0 flex-1 appearance-none bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-            />
-            {#if hub.query}
-              <button
-                type="button"
-                onclick={clearSearch}
-                aria-label="清空搜索"
-                class="mr-1 flex size-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/10 hover:text-white"
-              >
-                <Icon icon={mdiClose} size="1rem" aria-hidden />
-              </button>
-            {/if}
+            <div class="search-field flex min-w-0 items-center" aria-hidden={!isDesktopSearchOpen}>
+              <input
+                bind:this={desktopSearchInput}
+                type="search"
+                value={hub.query}
+                tabindex={isDesktopSearchOpen ? 0 : -1}
+                oninput={(event) => handleSearchInput(event.currentTarget.value)}
+                onkeydown={handleDesktopSearchKeydown}
+                placeholder="搜索视频、作者、标签"
+                aria-label="搜索视频、作者、标签"
+                class="min-w-0 flex-1 appearance-none bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              {#if hub.query}
+                <button
+                  type="button"
+                  tabindex={isDesktopSearchOpen ? 0 : -1}
+                  onclick={clearSearch}
+                  aria-label="清空搜索"
+                  class="mr-1 flex size-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                >
+                  <Icon icon={mdiClose} size="1rem" aria-hidden />
+                </button>
+              {/if}
+            </div>
             <button
-              type="submit"
-              aria-label="搜索"
-              class="flex size-8 shrink-0 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/10 hover:text-white"
+              type="button"
+              use:navHop
+              onclick={toggleDesktopSearch}
+              aria-label={isDesktopSearchOpen ? '收起搜索' : '展开搜索'}
+              aria-expanded={isDesktopSearchOpen}
+              title="搜索"
+              class={[
+                'search-trigger flex size-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white',
+                hasActiveQuery && !isDesktopSearchOpen ? 'text-white' : 'text-[#e7e7ec] hover:text-white',
+              ]}
             >
-              <Icon icon={mdiMagnify} size="1.2rem" aria-hidden />
+              <span class="flex" data-nav-hop>
+                <Icon icon={mdiMagnify} size="1.35rem" aria-hidden />
+              </span>
             </button>
-          </div>
-        </form>
-      </div>
-    {/if}
-
-    <div class="ml-auto flex shrink-0 items-center gap-3 lg:gap-5">
+          </form>
+        </div>
+      {/if}
       <HubNav {hub} section="right" />
       <div
         class={[isMobileSearchOpen && canSearch ? 'hidden sm:flex' : 'flex', 'shrink-0 items-center gap-1 sm:gap-3']}
@@ -272,6 +340,46 @@
 </header>
 
 <style>
+  .search-shell {
+    border: 1px solid transparent;
+    background: transparent;
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease;
+  }
+  .search-shell.open {
+    border-color: rgb(255 255 255 / 0.14);
+    background: #18181b;
+  }
+  .search-shell.open:focus-within {
+    border-color: rgb(255 255 255 / 0.4);
+    background: #1e1e23;
+  }
+  .search-field {
+    width: 0;
+    opacity: 0;
+    padding-left: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease,
+      padding-left 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 220ms;
+  }
+  .search-shell.open .search-field {
+    width: clamp(160px, 22vw, 280px);
+    opacity: 1;
+    padding-left: 0.875rem;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease,
+      padding-left 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0s;
+  }
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     .upload-link:hover :global(svg) {
       animation: hop 0.38s ease-out;
@@ -290,6 +398,11 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .search-shell,
+    .search-field,
+    .search-shell.open .search-field {
+      transition: none;
+    }
     .account:hover {
       scale: 1;
     }

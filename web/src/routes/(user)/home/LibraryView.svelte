@@ -13,6 +13,7 @@
     mdiStarOutline,
     mdiVideoOffOutline,
   } from '@mdi/js';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import ClipCard from './ClipCard.svelte';
   import LibraryAuthorPanel from './LibraryAuthorPanel.svelte';
@@ -55,7 +56,10 @@
   let isBatchMode = $state(false);
   let visibleCount = $state(Math.max(24, display.batch || 72));
   let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
+  let sectionElement = $state<HTMLElement | undefined>(undefined);
   const selectedIds = new SvelteSet<string>();
+  let previousSelectedId: string | null = null;
+  let locateRequestId = 0;
 
   const batchSize = $derived(Math.max(24, display.batch || 72));
   const gridVars = $derived(getResponsiveGridVars((base) => display.columns(base), display.density));
@@ -151,6 +155,14 @@
     return sortClips(matched, sortBy);
   });
 
+  $effect(() => {
+    hub.platformPool = isPlatformHome ? filteredClips : null;
+  });
+
+  onDestroy(() => {
+    hub.platformPool = null;
+  });
+
   const currentSortLabel = $derived(SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最新入库');
   const currentSourceTitle = $derived(activeSource === 'all' ? '来源筛选' : getSourceLabel(activeSource));
 
@@ -185,6 +197,63 @@
     }
     visibleCount = Math.min(filteredClips.length, visibleCount + batchSize);
   }
+
+  function escapeAttributeValue(value: string): string {
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+      return CSS.escape(value);
+    }
+    return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+  }
+
+  async function locateClipInMain(clipId: string) {
+    if (hub.view === 'history' || hub.view === 'author') {
+      return;
+    }
+    const targetIndex = filteredClips.findIndex((clip) => clip.id === clipId);
+    if (targetIndex < 0) {
+      return;
+    }
+    const requestId = ++locateRequestId;
+    if (targetIndex >= visibleCount) {
+      const expandedCount = Math.min(filteredClips.length, Math.ceil((targetIndex + 1) / batchSize) * batchSize);
+      visibleCount = Math.max(visibleCount, expandedCount);
+    }
+    await tick();
+    if (requestId !== locateRequestId || !sectionElement) {
+      return;
+    }
+    const targetElement = sectionElement.querySelector<HTMLElement>(
+      `[data-library-clip-id="${escapeAttributeValue(clipId)}"]`,
+    );
+    const scroller = targetElement?.closest('main') ?? sectionElement.closest('main');
+    if (!targetElement || !scroller) {
+      return;
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    const targetRect = targetElement.getBoundingClientRect();
+    const targetTopInScroller = targetRect.top - scrollerRect.top + scroller.scrollTop;
+    const centeredTop = targetTopInScroller - (scroller.clientHeight - targetRect.height) / 2;
+    const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = Math.max(0, Math.min(centeredTop, maxScrollTop));
+  }
+
+  $effect(() => {
+    const selectedId = hub.selected?.id ?? null;
+    untrack(() => {
+      if (!selectedId) {
+        previousSelectedId = null;
+        return;
+      }
+      if (previousSelectedId === null) {
+        previousSelectedId = selectedId;
+        return;
+      }
+      if (previousSelectedId !== selectedId) {
+        previousSelectedId = selectedId;
+        void locateClipInMain(selectedId);
+      }
+    });
+  });
 
   $effect(() => {
     const sentinel = loadMoreSentinel;
@@ -292,6 +361,7 @@
   <LibraryAuthorPanel {hub} />
 {:else}
   <section
+    bind:this={sectionElement}
     aria-label={isPlatformHome ? activePlatformLabel : undefined}
     class="flex w-full min-w-0 flex-col gap-3 py-2 sm:gap-4"
   >
@@ -697,7 +767,7 @@
       >
         {#each visibleClips as clip (clip.id)}
           {#if isBatchMode}
-            <div class="relative rounded-2xl">
+            <div data-library-clip-id={clip.id} class="relative min-w-0 rounded-2xl">
               <ClipCard {hub} {clip} portrait={isPortraitPlatform} />
               <button
                 type="button"
@@ -724,7 +794,9 @@
               </button>
             </div>
           {:else}
-            <ClipCard {hub} {clip} portrait={isPortraitPlatform} />
+            <div data-library-clip-id={clip.id} class="min-w-0">
+              <ClipCard {hub} {clip} portrait={isPortraitPlatform} />
+            </div>
           {/if}
         {/each}
       </div>

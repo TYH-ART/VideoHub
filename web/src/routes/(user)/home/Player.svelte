@@ -24,7 +24,14 @@
       return hub.clips;
     }
     const cinema = (hub as HubModel & { cinemaClips?: Clip[] }).cinemaClips ?? [];
-    return cinema.some((item) => item.id === clip.id) ? cinema : hub.clips;
+    if (cinema.some((item) => item.id === clip.id)) {
+      return cinema;
+    }
+    const platformPool = (hub as HubModel & { platformPool?: Clip[] | null }).platformPool;
+    if (platformPool && platformPool.some((item) => item.id === clip.id)) {
+      return platformPool;
+    }
+    return hub.clips;
   });
   const queueState = $derived(clip ? getPlayerQueueState(activePool, hub.queue, clip) : null);
   const isQueue = $derived(queueState?.isQueue ?? false);
@@ -52,6 +59,8 @@
   let playerHistoryToken: string | null = null;
   let savedScrollX = 0;
   let savedScrollY = 0;
+  let initialClipId: string | null = null;
+  let hasSwitchedClip = false;
   let unlistenPopstate: (() => void) | undefined;
 
   const HISTORY_THROTTLE_MS = 2000;
@@ -221,7 +230,7 @@
 
   function closePlayer() {
     flushSnapshot();
-    popPlayerHistory(true);
+    popPlayerHistory(!hasSwitchedClip);
     hub.close();
   }
 
@@ -332,7 +341,7 @@
       return;
     }
 
-    popPlayerHistory(true);
+    popPlayerHistory(!hasSwitchedClip);
     hub.close();
     toastManager.info('已移至回收站');
   }
@@ -368,6 +377,13 @@
   $effect(() => {
     const nextClip = clip;
     untrack(() => {
+      if (nextClip) {
+        if (initialClipId === null) {
+          initialClipId = nextClip.id;
+        } else if (nextClip.id !== initialClipId) {
+          hasSwitchedClip = true;
+        }
+      }
       if (trackedClip && trackedClip.id !== nextClip?.id) {
         flushSnapshot();
         trackedTime = 0;
@@ -394,6 +410,8 @@
   onMount(() => {
     savedScrollX = window.scrollX;
     savedScrollY = window.scrollY;
+    initialClipId = clip?.id ?? null;
+    hasSwitchedClip = false;
     try {
       const currentState =
         history.state && typeof history.state === 'object' ? (history.state as Record<string, unknown>) : {};
@@ -424,7 +442,9 @@
         pushedHistory = false;
         playerHistoryToken = null;
         flushSnapshot();
-        restoreScrollPosition(savedScrollX, savedScrollY);
+        if (!hasSwitchedClip) {
+          restoreScrollPosition(savedScrollX, savedScrollY);
+        }
         hub.close();
       }
     });

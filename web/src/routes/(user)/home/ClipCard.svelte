@@ -127,6 +127,7 @@
   import { isClipSaved } from './library-helpers.ts';
   import type { HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
+  import { getClipResumePosition } from './player-utils.ts';
 
   interface Props {
     hub: HubModel;
@@ -230,9 +231,20 @@
   );
   const slideCount = $derived(getClipSlideCount(clip));
   const isSlideshow = $derived(isSlideshowClip(clip));
-  const historyEntry = $derived(hub.history[clip.id]);
+  const historyEntry = $derived(hub.history[clip.id] ?? (clip.asset?.id ? hub.history[clip.asset.id] : undefined));
   const totalDuration = $derived(clip.duration > 0 ? clip.duration : (historyEntry?.duration ?? 0));
   const durationLabel = $derived(formatDuration(totalDuration));
+  const resumeSeconds = $derived.by(() => {
+    const pos = getClipResumePosition(clip, hub.history);
+    if (pos < 1) {
+      return 0;
+    }
+    if (totalDuration > 0 && pos >= totalDuration) {
+      return 0;
+    }
+    return pos;
+  });
+  const resumeLabel = $derived(resumeSeconds > 0 ? formatDuration(resumeSeconds) : '');
   const progressPercent = $derived.by(() => {
     if (!historyEntry || historyEntry.time <= 0 || totalDuration <= 0) {
       return 0;
@@ -242,6 +254,7 @@
   const publishedLabel = $derived(display.date ? display.published(clip).trim() : '');
   const showDuration = $derived(display.duration && Boolean(durationLabel));
   const showProgress = $derived(display.progress && progressPercent > 0);
+  const showResume = $derived(display.progress && Boolean(resumeLabel));
   const isSaved = $derived(hub.saved(clip));
   const clipFolderCount = $derived(folders.items.filter((folder) => folder.ids.includes(clip.id)).length);
   const isAnySaved = $derived(isClipSaved(hub, clip));
@@ -645,19 +658,42 @@
         </div>
       {/if}
 
-      {#if showDuration}
-        <span
+      {#if showResume || showDuration}
+        <div
           class={[
-            'pointer-events-none absolute right-2 rounded-md bg-black/78 px-1.5 py-0.5 text-[11px]/4 font-medium text-white tabular-nums backdrop-blur-xs',
+            'pointer-events-none absolute inset-x-2 flex items-center gap-1.5',
+            showResume && showDuration ? 'justify-between' : showResume ? 'justify-start' : 'justify-end',
             showProgress ? 'bottom-2.5' : 'bottom-2',
           ]}
         >
-          {durationLabel}
-        </span>
+          {#if showResume}
+            <span
+              data-testid="clip-resume-badge"
+              class={[
+                'min-w-0 truncate rounded-md bg-black/78 font-medium text-white/95 tabular-nums backdrop-blur-xs',
+                compact ? 'px-1.5 py-0.5 text-[10px]/3.5' : 'px-1.5 py-0.5 text-[10.5px]/4 sm:text-[11px]/4',
+              ]}
+            >
+              看到 {resumeLabel}
+            </span>
+          {/if}
+
+          {#if showDuration}
+            <span
+              data-testid="clip-duration-badge"
+              class={[
+                'shrink-0 rounded-md bg-black/78 font-medium text-white tabular-nums backdrop-blur-xs',
+                compact ? 'px-1.5 py-0.5 text-[10px]/3.5' : 'px-1.5 py-0.5 text-[10.5px]/4 sm:text-[11px]/4',
+              ]}
+            >
+              {durationLabel}
+            </span>
+          {/if}
+        </div>
       {/if}
 
       {#if showProgress}
-        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/20">
+        <div data-testid="clip-progress-bar" class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/20">
           <div class="h-full bg-white transition-[width] duration-300" style:width={`${progressPercent}%`}></div>
         </div>
       {/if}

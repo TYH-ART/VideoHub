@@ -24,7 +24,7 @@
     isSlideshowClip,
     readVideoHubMeta,
   } from './ClipCard.svelte';
-  import PlatformIcon from './PlatformIcon.svelte';
+  import HomeWaterfall from './HomeWaterfall.svelte';
   import { artwork } from './artwork.svelte.ts';
   import { display } from './display.svelte.ts';
   import { folders } from './folders.svelte.ts';
@@ -69,15 +69,6 @@
   let heroPreviewFailed = $state(false);
   let heroFallbackFailed = $state(false);
   let detectedHeroPortrait = $state<boolean | null>(null);
-
-  const PLATFORM_SECTIONS = [
-    { id: 'bilibili', label: '哔哩哔哩', portrait: false },
-    { id: 'douyin', label: '抖音', portrait: true },
-    { id: 'youtube', label: 'YouTube', portrait: false },
-    { id: 'x', label: 'X', portrait: false },
-    { id: 'instagram', label: 'Instagram', portrait: true },
-    { id: 'other', label: '其他', portrait: false },
-  ];
 
   function resolveAuthor(clip: Clip): string {
     return organizer.author(clip.id).trim() || clip.author.trim();
@@ -142,11 +133,8 @@
   }
 
   const landscapeCols = $derived(Math.max(2, Math.round(display.columns(4))));
-  const portraitCols = $derived(Math.max(2, Math.round(display.columns(5))));
   const landscapeMdCols = $derived(Math.min(3, landscapeCols));
   const landscapeLgCols = $derived(Math.min(4, landscapeCols));
-  const portraitMdCols = $derived(Math.min(4, portraitCols));
-  const portraitLgCols = $derived(Math.min(5, portraitCols));
 
   const visibleClips = $derived(hub.clips.filter((clip) => !organizer.hidden(clip.id)));
 
@@ -283,23 +271,6 @@
   const heroRemainingSeconds = $derived(
     heroHistory && heroTotalDuration > heroHistory.time ? heroTotalDuration - heroHistory.time : 0,
   );
-
-  const activePlatformSections = $derived.by(() => {
-    const sections = PLATFORM_SECTIONS.map((platform) => ({
-      ...platform,
-      clips: searchableClips.filter((clip) => clip.source === platform.id),
-    })).filter((section) => section.clips.length > 0);
-
-    const onlyOneSection = sections.length === 1;
-    return sections.map((section) => {
-      const baseCols = section.portrait ? portraitCols : landscapeCols;
-      const limit = onlyOneSection ? baseCols * 2 : baseCols;
-      return {
-        ...section,
-        visibleClips: section.clips.slice(0, limit),
-      };
-    });
-  });
 
   $effect(() => {
     if (hub.assembling || hub.loading || hub.query || hub.source !== 'all') {
@@ -647,35 +618,7 @@
         </section>
       {/if}
 
-      {#each activePlatformSections as section (section.id)}
-        <section aria-label={section.label} class="space-y-3.5 pt-1">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <PlatformIcon source={section.id} sizeClass="size-5 sm:size-[22px]" />
-              <h2 class="text-base font-semibold tracking-tight text-white sm:text-lg">
-                <button type="button" class="hover:text-sky-300" onclick={() => hub.navigate('home', section.id)}>
-                  {section.label}
-                </button>
-              </h2>
-              <span class="rounded-full bg-white/8 px-2 py-0.5 text-[11px] font-medium text-zinc-400 tabular-nums">
-                {section.clips.length}
-              </span>
-            </div>
-
-          </div>
-
-          <div
-            class={section.portrait ? 'shelf-grid shelf-grid-portrait' : 'shelf-grid shelf-grid-landscape'}
-            style:--cols-md={section.portrait ? portraitMdCols : landscapeMdCols}
-            style:--cols-lg={section.portrait ? portraitLgCols : landscapeLgCols}
-            style:--cols-xl={section.portrait ? portraitCols : landscapeCols}
-          >
-            {#each section.visibleClips as clip (clip.id)}
-              <ClipCard {hub} {clip} portrait={section.portrait} />
-            {/each}
-          </div>
-        </section>
-      {/each}
+      <HomeWaterfall {hub} clips={searchableClips} queryKey={normalizedTerms.join(' ')} />
     {/if}
   {/if}
 </div>
@@ -697,19 +640,9 @@
     grid-template-columns: repeat(1, minmax(0, 1fr));
   }
 
-  .shelf-grid-portrait {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-  }
-
   @media (min-width: 560px) {
     .shelf-grid-landscape {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .shelf-grid-portrait {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.875rem;
     }
   }
 
@@ -717,30 +650,17 @@
     .shelf-grid-landscape {
       grid-template-columns: repeat(var(--cols-md, 3), minmax(0, 1fr));
     }
-
-    .shelf-grid-portrait {
-      grid-template-columns: repeat(var(--cols-md, 4), minmax(0, 1fr));
-      gap: 1rem;
-    }
   }
 
   @media (min-width: 1024px) {
     .shelf-grid-landscape {
       grid-template-columns: repeat(var(--cols-lg, 4), minmax(0, 1fr));
     }
-
-    .shelf-grid-portrait {
-      grid-template-columns: repeat(var(--cols-lg, 5), minmax(0, 1fr));
-    }
   }
 
   @media (min-width: 1280px) {
     .shelf-grid-landscape {
       grid-template-columns: repeat(var(--cols-xl, 6), minmax(0, 1fr));
-    }
-
-    .shelf-grid-portrait {
-      grid-template-columns: repeat(var(--cols-xl, 8), minmax(0, 1fr));
     }
   }
 </style>

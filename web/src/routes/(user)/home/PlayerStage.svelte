@@ -85,6 +85,11 @@
     resumeLabel = '';
   }
 
+  $effect(() => {
+    void clip.id;
+    clearResumeHint();
+  });
+
   function showResumeHint(seconds: number) {
     clearTimeout(resumeTimer);
     resumeLabel = `已从 ${formatPlayerDuration(seconds)} 继续播放`;
@@ -228,7 +233,14 @@
     retryVersion += 1;
   }
 
+  function isActiveVideo(video: HTMLVideoElement): boolean {
+    return video === videoEl && video.dataset.clipId === clip.id;
+  }
+
   function handleLoadedMetadata(video: HTMLVideoElement) {
+    if (!isActiveVideo(video)) {
+      return;
+    }
     const key = `${clip.id}:${retryVersion}`;
     if (restoredKey !== key) {
       restoredKey = key;
@@ -250,22 +262,37 @@
   }
 
   function handleTimeUpdate(video: HTMLVideoElement) {
+    if (!isActiveVideo(video) || restoredKey !== `${clip.id}:${retryVersion}`) {
+      return;
+    }
     const time = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     onProgress(time, effectiveDuration(video));
   }
 
   function handlePause(video: HTMLVideoElement) {
+    if (!isActiveVideo(video)) {
+      return;
+    }
     isBuffering = false;
+    if (restoredKey !== `${clip.id}:${retryVersion}`) {
+      return;
+    }
     const time = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     onFlush(time, effectiveDuration(video));
   }
 
   function handleSeeked(video: HTMLVideoElement) {
+    if (!isActiveVideo(video) || restoredKey !== `${clip.id}:${retryVersion}`) {
+      return;
+    }
     const time = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     onFlush(time, effectiveDuration(video));
   }
 
   function handleEnded(video: HTMLVideoElement) {
+    if (!isActiveVideo(video)) {
+      return;
+    }
     isBuffering = false;
     onEnded(effectiveDuration(video));
   }

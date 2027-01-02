@@ -334,4 +334,45 @@ describe('Player exit, history and HubModel popstate', () => {
     expect(hub.view).toBe('home');
     expect(hub.source).toBe('all');
   });
+
+  it('does not restore initial window scroll after switching clips on close, Escape, or popstate', async () => {
+    setCurrentUrl('/home?source=douyin');
+    hub.destroy();
+    hub = new HubModel();
+    await hub.load();
+
+    const clipA = makeClip('dy-a', { source: 'douyin' });
+    const clipB = makeClip('dy-b', { source: 'douyin' });
+    scrollYValue = 120;
+    openPlayer([clipA, clipB]);
+    vi.mocked(window.scrollTo).mockClear();
+
+    hub.play(clipB);
+    flushSync();
+
+    const firstPopped = new Promise<void>((resolve) =>
+      window.addEventListener('popstate', () => resolve(), { once: true }),
+    );
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    flushSync();
+    await firstPopped;
+
+    expect(hub.selected).toBeNull();
+    expect(window.scrollTo).not.toHaveBeenCalledWith(0, 120);
+
+    unmount(mounted!);
+    mounted = null;
+
+    scrollYValue = 150;
+    openPlayer([clipA, clipB]);
+    vi.mocked(window.scrollTo).mockClear();
+    hub.play(clipB);
+    flushSync();
+
+    window.history.back();
+    await vi.waitFor(() => {
+      expect(hub.selected).toBeNull();
+    });
+    expect(window.scrollTo).not.toHaveBeenCalledWith(0, 150);
+  });
 });

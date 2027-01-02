@@ -1,7 +1,7 @@
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
 import { AssetTypeEnum, type AssetResponseDto } from '@immich/sdk';
-import { tick } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { expect, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -9,6 +9,7 @@ import DouyinPlan from './DouyinPlan.svelte';
 import LibraryAuthorPanel from './LibraryAuthorPanel.svelte';
 import LibraryHistoryPanel from './LibraryHistoryPanel.svelte';
 import LibraryView from './LibraryView.svelte';
+import { display } from './display.svelte.ts';
 import { folders } from './folders.svelte.ts';
 import { HubModel, type AssetVideoHubMetadata, type Clip } from './model.svelte.ts';
 
@@ -81,7 +82,7 @@ test('DouyinPlan and LibraryView avoid legacy library copy', async () => {
 function makePlatformClip(
   id: string,
   title: string,
-  options: { isFavorite?: boolean; videohub?: AssetVideoHubMetadata } = {},
+  options: { isFavorite?: boolean; videohub?: AssetVideoHubMetadata; fileCreatedAt?: string } = {},
 ): Clip {
   const asset = factory.asset({
     id,
@@ -89,6 +90,7 @@ function makePlatformClip(
     isFavorite: options.isFavorite ?? false,
     originalPath: `/videohub/douyin/${id}.mp4`,
     originalFileName: `${id}.mp4`,
+    ...(options.fileCreatedAt ? { fileCreatedAt: options.fileCreatedAt } : {}),
   }) as AssetResponseDto & { videohub?: AssetVideoHubMetadata };
   if (options.videohub) {
     asset.videohub = options.videohub;
@@ -162,6 +164,118 @@ test('LibraryView platform home shows imported 全部/点赞/收藏 tabs without
   } finally {
     folderItemsSpy.mockRestore();
     await rendered.unmount();
+    hub.destroy();
+  }
+});
+
+test('LibraryView locates switched clip in main scroller across pagination for grid and list while keeping state', async () => {
+  localStorage.clear();
+  const batchSpy = vi.spyOn(display, 'batch', 'get').mockReturnValue(24);
+
+  const hub = new HubModel();
+  hub.view = 'home';
+  hub.source = 'douyin';
+  hub.authorsOpen = true;
+  hub.query = '抖音';
+
+  const clips = Array.from({ length: 40 }, (_, index) =>
+    makePlatformClip(`dy-${index}`, `抖音视频 ${index}`, {
+      videohub: { liked: index % 2 === 0, bookmarked: false },
+      fileCreatedAt: new Date(Date.UTC(2026, 0, 2, 12, 0, 0) - index * 60_000).toISOString(),
+    }),
+  );
+  const excludedClip = makePlatformClip('dy-excluded', '其他标题', {
+    videohub: { liked: false, bookmarked: false },
+    fileCreatedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0)).toISOString(),
+  });
+  hub.clips = [...clips, excludedClip];
+
+  const main = document.createElement('main');
+  main.style.height = '360px';
+  main.style.width = '720px';
+  main.style.overflowY = 'auto';
+  main.style.position = 'relative';
+  document.body.appendChild(main);
+
+  const mounted = mount(LibraryView, { target: main, props: { hub } });
+  flushSync();
+
+  try {
+    expect(main.querySelector('[data-library-clip-id="dy-30"]')).toBeNull();
+
+    main.scrollTop = 120;
+    const beforeNoSwitch = main.scrollTop;
+    hub.play(clips[0]);
+    flushSync();
+    await tick();
+    hub.close();
+    flushSync();
+    await tick();
+    expect(main.scrollTop).toBe(beforeNoSwitch);
+
+    hub.play(clips[0]);
+    flushSync();
+    await tick();
+    hub.selected = excludedClip;
+    flushSync();
+    await tick();
+    expect(main.scrollTop).toBe(beforeNoSwitch);
+    hub.close();
+    flushSync();
+    await tick();
+
+    hub.play(clips[0]);
+    flushSync();
+    await tick();
+    hub.selected = clips[10];
+    flushSync();
+    await tick();
+    hub.selected = clips[30];
+    flushSync();
+
+    await vi.waitFor(() => {
+      const gridTarget = main.querySelector<HTMLElement>('[data-library-clip-id="dy-30"]');
+      expect(gridTarget).not.toBeNull();
+      expect(main.scrollTop).toBeGreaterThan(200);
+      const mainRect = main.getBoundingClientRect();
+      const gridRect = gridTarget!.getBoundingClientRect();
+      expect(gridRect.bottom).toBeGreaterThan(mainRect.top);
+      expect(gridRect.top).toBeLessThan(mainRect.bottom);
+    });
+
+    hub.close();
+    flushSync();
+    await tick();
+    expect(hub.query).toBe('抖音');
+    expect(hub.authorsOpen).toBe(true);
+
+    const listButton = main.querySelector<HTMLButtonElement>('button[aria-label="列表视图"]')!;
+    listButton.click();
+    flushSync();
+    await tick();
+
+    main.scrollTop = 0;
+    expect(main.querySelector('[data-library-clip-id="dy-32"]')).toBeNull();
+
+    hub.play(clips[0]);
+    flushSync();
+    await tick();
+    hub.selected = clips[32];
+    flushSync();
+
+    await vi.waitFor(() => {
+      const listTarget = main.querySelector<HTMLElement>('[data-library-clip-id="dy-32"]');
+      expect(listTarget).not.toBeNull();
+      expect(main.scrollTop).toBeGreaterThan(200);
+      const listMainRect = main.getBoundingClientRect();
+      const listRect = listTarget!.getBoundingClientRect();
+      expect(listRect.bottom).toBeGreaterThan(listMainRect.top);
+      expect(listRect.top).toBeLessThan(listMainRect.bottom);
+    });
+  } finally {
+    unmount(mounted);
+    main.remove();
+    batchSpy.mockRestore();
     hub.destroy();
   }
 });

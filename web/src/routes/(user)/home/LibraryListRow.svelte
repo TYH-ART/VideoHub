@@ -140,6 +140,7 @@
 
 <div
   data-testid={`library-row-${clip.id}`}
+  data-library-clip-id={clip.id}
   oncontextmenu={handleContextMenu}
   role="group"
   aria-label={clip.title || '视频条目'}

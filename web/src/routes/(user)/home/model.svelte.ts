@@ -477,6 +477,7 @@ export class HubModel {
   #customPinned = $state<string[] | null>(null);
   #selected = $state<Clip | null>(null);
   #queue = $state<Clip[]>([]);
+  #platformPool = $state<Clip[] | null>(null);
 
   #visibleClips = $derived.by(() => {
     const result: Clip[] = [];
@@ -513,6 +514,21 @@ export class HubModel {
   #visibleQueue = $derived.by(() => {
     const result: Clip[] = [];
     for (const clip of this.#queue) {
+      if (organizer.hidden(clip.id)) {
+        continue;
+      }
+      result.push(resolveClipView(clip));
+    }
+    return result;
+  });
+
+  #visiblePlatformPool = $derived.by(() => {
+    const pool = this.#platformPool;
+    if (!pool) {
+      return null;
+    }
+    const result: Clip[] = [];
+    for (const clip of pool) {
       if (organizer.hidden(clip.id)) {
         continue;
       }
@@ -590,6 +606,14 @@ export class HubModel {
     this.#queue = value;
   }
 
+  get platformPool(): Clip[] | null {
+    return this.#visiblePlatformPool;
+  }
+
+  set platformPool(value: Clip[] | null) {
+    this.#platformPool = value;
+  }
+
   constructor() {
     this.#syncFromUrl(this.#readCurrentUrl(), false);
     this.#ensureUserStorage();
@@ -631,6 +655,7 @@ export class HubModel {
     this.#abortController?.abort();
     this.#abortController = null;
     this.#loadingLibraryPromise = null;
+    this.#platformPool = null;
     this.#detachListeners();
   }
 

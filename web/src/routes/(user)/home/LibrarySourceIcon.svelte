@@ -31,7 +31,7 @@
   </svg>
 {:else if source === 'douyin'}
   <svg
-    class={[className, active ? 'text-[#091310]' : 'text-white']}
+    class={[className, active ? 'text-black' : 'text-white']}
     viewBox="0 0 24 24"
     fill="currentColor"
     aria-hidden="true"
@@ -53,7 +53,7 @@
   </svg>
 {:else}
   <svg
-    class={[className, active ? 'text-[#091310]' : 'text-zinc-300']}
+    class={[className, active ? 'text-black' : 'text-zinc-300']}
     viewBox="0 0 24 24"
     fill="none"
     aria-hidden="true"

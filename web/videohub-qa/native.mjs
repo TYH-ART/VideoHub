@@ -154,6 +154,44 @@ function formatVideoDiagnostics(info) {
   ].join(', ');
 }
 
+async function ensurePlayableVideoActive(page, baseUrl, stepNext, maxSteps = 5) {
+  for (let step = 0; step <= maxSteps; step += 1) {
+    const settled = await waitForCondition(async () => {
+      const info = await readActiveVideo(page);
+      if (info && info.errorCode !== null) {
+        return { done: true, failed: true, kind: 'video', info };
+      }
+      if (info && isOriginalAssetUrl(info.src, baseUrl)) {
+        return { done: true, failed: false, kind: 'video', info };
+      }
+      const slideshowCount = await page
+        .locator('[data-testid="videohub-root"] [data-testid="slideshow-stage"]')
+        .count();
+      if (slideshowCount > 0) {
+        const counterVisible = await page
+          .locator('[data-testid="videohub-root"] [data-testid="slideshow-counter"]')
+          .isVisible()
+          .catch(() => false);
+        if (counterVisible) {
+          return { done: true, failed: false, kind: 'slideshow' };
+        }
+      }
+      return { done: false };
+    }, 6000);
+
+    if (settled?.failed) {
+      throw new Error(`Media error before video playback (${formatVideoDiagnostics(settled.info)}).`);
+    }
+    if (settled?.kind === 'video') {
+      return;
+    }
+    if (step < maxSteps) {
+      await sleep(GESTURE_COOLDOWN_MS);
+      await stepNext();
+    }
+  }
+}
+
 async function waitForPlayingOriginalVideo(page, baseUrl, phase) {
   const readyResult = await waitForCondition(async () => {
     const info = await readActiveVideo(page);
@@ -201,6 +239,24 @@ async function waitForPlayingOriginalVideo(page, baseUrl, phase) {
 async function waitForVideoSwitchWithFrame(page, baseUrl, previousSrc, shouldMatch, timeoutMs = 12_000) {
   return waitForCondition(async () => {
     const info = await readActiveVideo(page);
+    if (!shouldMatch) {
+      const slideshowVisible = await page
+        .locator('[data-testid="videohub-root"] [data-testid="slideshow-stage"]')
+        .isVisible()
+        .catch(() => false);
+      if (slideshowVisible) {
+        const mediaVisible = await page
+          .locator(
+            '[data-testid="videohub-root"] [data-testid="slideshow-slide-image"], [data-testid="videohub-root"] [data-testid="slideshow-slide-video"]',
+          )
+          .first()
+          .isVisible()
+          .catch(() => false);
+        if (mediaVisible) {
+          return { done: true, failed: false, isSlideshow: true, info: null };
+        }
+      }
+    }
     if (!info || !isOriginalAssetUrl(info.src, baseUrl)) {
       return { done: false, failed: false, info };
     }
@@ -454,8 +510,29 @@ function attachGuards(context, page, baseUrl, blockedOrigins, pageErrors) {
   });
 }
 
+async function verifyMobileInfoDrawer(page) {
+  const infoBtnMatch = await findVisibleLocator(
+    page.locator('[data-testid="videohub-root"] [data-testid="mobile-info-button"]'),
+    MOBILE_VIEWPORT,
+  );
+  if (!infoBtnMatch) {
+    throw new Error('Visible mobile info button not found on VideoHub page.');
+  }
+
+  await sleep(GESTURE_COOLDOWN_MS);
+  await infoBtnMatch.locator.click();
+
+  const drawer = page.locator('[data-testid="douyin-info-drawer"]');
+  await drawer.waitFor({ state: 'visible', timeout: 5000 });
+
+  const closeBtn = drawer.locator('[data-testid="douyin-info-drawer-close"]');
+  await closeBtn.waitFor({ state: 'visible', timeout: 5000 });
+  await closeBtn.click();
+  await drawer.waitFor({ state: 'detached', timeout: 5000 });
+}
+
 async function assertHomeBrandAndTitle(page, phase) {
-  await page.locator('header').filter({ hasText: 'VideoHub' }).first().waitFor({ state: 'visible', timeout: 15_000 });
+  await page.locator('header [data-hub-mark] img').first().waitFor({ state: 'visible', timeout: 15_000 });
   const title = await page.title();
   if (!title.includes('VideoHub') || title.includes('Immich')) {
     throw new Error(`Unexpected document title during ${phase}: "${title}".`);
@@ -525,7 +602,43 @@ async function run() {
     }
 
     await assertVideoHubNoPhotosNav(desktopPage, 'desktop-videohub');
+    await ensurePlayableVideoActive(desktopPage, baseUrl, async () => {
+      await desktopPage.keyboard.press('ArrowDown');
+    });
     const desktopVideo = await waitForPlayingOriginalVideo(desktopPage, baseUrl, 'desktop-videohub');
+    await desktopPage.locator('[data-testid="videohub-root"] [data-testid="douyin-info-panel"]').waitFor({
+      state: 'visible',
+      timeout: 8000,
+    });
+
+    const desktopCleanBtn = desktopPage.locator('[data-testid="videohub-root"] [data-testid="clean-screen-button"]').first();
+    const desktopTrashBtn = desktopPage.locator('[data-testid="videohub-root"] [data-testid="trash-button"]').first();
+    await desktopCleanBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await desktopTrashBtn.waitFor({ state: 'visible', timeout: 5000 });
+
+    await desktopCleanBtn.click();
+    const desktopExitClean = desktopPage.locator('[data-testid="videohub-root"] [data-testid="exit-clean-screen"]').first();
+    await desktopExitClean.waitFor({ state: 'visible', timeout: 5000 });
+    await desktopPage.locator('[data-testid="videohub-root"] [data-testid="douyin-info-panel"]').waitFor({
+      state: 'detached',
+      timeout: 5000,
+    });
+    await desktopExitClean.click();
+    await desktopPage.locator('[data-testid="videohub-root"] [data-testid="douyin-info-panel"]').waitFor({
+      state: 'visible',
+      timeout: 5000,
+    });
+
+    await desktopTrashBtn.click();
+    const desktopConfirmDialog = desktopPage.locator('[data-testid="videohub-remove-confirm"]');
+    await desktopConfirmDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await desktopConfirmDialog.locator('[data-testid="videohub-remove-confirm-button"]').waitFor({
+      state: 'visible',
+      timeout: 5000,
+    });
+    await desktopConfirmDialog.locator('[data-testid="videohub-remove-cancel"]').click();
+    await desktopConfirmDialog.waitFor({ state: 'detached', timeout: 5000 });
+
     await desktopPage.screenshot({ path: path.join(shotsDir, 'desktop-videohub.png') });
 
     const desktopBackHome = desktopPage.locator('[data-testid="videohub-root"] [data-testid="back-home"]').first();
@@ -569,13 +682,16 @@ async function run() {
     await mobilePage.locator('[data-testid="videohub-root"]').waitFor({ state: 'visible' });
 
     await assertVideoHubNoPhotosNav(mobilePage, 'mobile-videohub');
-    const initialMobileVideo = await waitForPlayingOriginalVideo(mobilePage, baseUrl, 'mobile-videohub');
-    await mobilePage.screenshot({ path: path.join(shotsDir, 'mobile-videohub.png') });
-
     const cdp = await mobileContext.newCDPSession(mobilePage);
     const centerX = Math.round(MOBILE_VIEWPORT.width / 2);
     const lowY = Math.round(MOBILE_VIEWPORT.height * 0.76);
     const highY = Math.round(MOBILE_VIEWPORT.height * 0.24);
+
+    await ensurePlayableVideoActive(mobilePage, baseUrl, async () => {
+      await cdpSwipe(cdp, centerX, lowY, centerX, highY);
+    });
+    const initialMobileVideo = await waitForPlayingOriginalVideo(mobilePage, baseUrl, 'mobile-videohub');
+    await mobilePage.screenshot({ path: path.join(shotsDir, 'mobile-videohub.png') });
 
     await sleep(GESTURE_COOLDOWN_MS);
     await cdpSwipe(cdp, centerX, lowY, centerX, highY);
@@ -598,6 +714,35 @@ async function run() {
 
     await verifySliderSeek(mobilePage, cdp, initialMobileVideo.src);
     await verifyFavoriteToggle(mobilePage);
+
+    const mobileCleanMatch = await findVisibleLocator(
+      mobilePage.locator('[data-testid="videohub-root"] [data-testid="clean-screen-button"]'),
+      MOBILE_VIEWPORT,
+    );
+    if (!mobileCleanMatch) {
+      throw new Error('Visible clean-screen button not found on mobile VideoHub page.');
+    }
+    await mobileCleanMatch.locator.click();
+    const mobileExitClean = mobilePage.locator('[data-testid="videohub-root"] [data-testid="exit-clean-screen"]').first();
+    await mobileExitClean.waitFor({ state: 'visible', timeout: 5000 });
+    await mobilePage.locator('[data-testid="favorite-button"]').waitFor({ state: 'detached', timeout: 5000 });
+    await mobileExitClean.click();
+    await mobilePage.locator('[data-testid="favorite-button"]').waitFor({ state: 'visible', timeout: 5000 });
+
+    const mobileTrashMatch = await findVisibleLocator(
+      mobilePage.locator('[data-testid="videohub-root"] [data-testid="trash-button"]'),
+      MOBILE_VIEWPORT,
+    );
+    if (!mobileTrashMatch) {
+      throw new Error('Visible trash button not found on mobile VideoHub page.');
+    }
+    await mobileTrashMatch.locator.click();
+    const mobileConfirmDialog = mobilePage.locator('[data-testid="videohub-remove-confirm"]');
+    await mobileConfirmDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await mobileConfirmDialog.locator('[data-testid="videohub-remove-cancel"]').click();
+    await mobileConfirmDialog.waitFor({ state: 'detached', timeout: 5000 });
+
+    await verifyMobileInfoDrawer(mobilePage);
 
     const backHomeMatch = await findVisibleLocator(
       mobilePage.locator('[data-testid="videohub-root"] [data-testid="back-home"]'),
@@ -625,6 +770,9 @@ async function run() {
         touchSwipeUpAndDownTested: true,
         sliderSeekTested: true,
         favoriteToggleTested: true,
+        desktopInfoPanelVisible: true,
+        mobileInfoDrawerTested: true,
+        cleanScreenAndTrashDialogTested: true,
         returnedToHome: true,
         pageErrors: 0,
       }),

@@ -4,7 +4,13 @@
   import { mdiAlertCircleOutline, mdiChevronDown, mdiPlay, mdiRefresh, mdiVolumeOff } from '@mdi/js';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
+  import {
+    getAssetSlides,
+    getAssetSoundtrack,
+  } from '../videohub/videohub.ts';
+  import { artwork, type CoverCaptureSource } from './artwork.svelte.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
+  import Slideshow from './Slideshow.svelte';
   import {
     formatPlayerDuration,
     getClipResumePosition,
@@ -19,17 +25,31 @@
     clip: Clip;
     canPrev: boolean;
     canNext: boolean;
+    autoNextSlideshow?: boolean;
+    clean?: boolean;
     onStep: (direction: 'next' | 'prev') => void;
     onProgress: (time: number, duration: number) => void;
     onFlush: (time: number, duration: number) => void;
     onEnded: (duration: number) => void;
   }
 
-  let { hub, clip, canPrev, canNext, onStep, onProgress, onFlush, onEnded }: Props = $props();
+  let {
+    hub,
+    clip,
+    canPrev,
+    canNext,
+    autoNextSlideshow = false,
+    clean = false,
+    onStep,
+    onProgress,
+    onFlush,
+    onEnded,
+  }: Props = $props();
   const canSwipeAny = $derived(canPrev || canNext);
 
   let stageEl = $state<HTMLElement | undefined>(undefined);
   let videoEl = $state<HTMLVideoElement | undefined>(undefined);
+  let slideshowRef = $state<Slideshow | undefined>(undefined);
 
   let isMuted = $state(false);
   let isBuffering = $state(true);
@@ -56,7 +76,11 @@
   const WHEEL_IDLE_RESET_MS = 180;
   const WHEEL_COOLDOWN_MS = 460;
 
-  const videoSrc = $derived(getOriginalClipUrl(clip));
+  const slides = $derived(getAssetSlides(clip.asset));
+  const soundtrack = $derived(getAssetSoundtrack(clip.asset));
+  const isSlideshow = $derived(slides.length > 0);
+  const videoSrc = $derived(isSlideshow ? '' : getOriginalClipUrl(clip));
+  const videoPoster = $derived(artwork.cover(clip.id).trim() || clip.cover || undefined);
 
   function clearResumeHint() {
     clearTimeout(resumeTimer);
@@ -136,10 +160,18 @@
   }
 
   export function pause() {
+    if (isSlideshow) {
+      slideshowRef?.pause();
+      return;
+    }
     videoEl?.pause();
   }
 
   export function togglePlayPause() {
+    if (isSlideshow) {
+      slideshowRef?.togglePlayPause();
+      return;
+    }
     if (!videoEl || playbackError) {
       return;
     }
@@ -151,6 +183,10 @@
   }
 
   export function toggleMute() {
+    if (isSlideshow) {
+      slideshowRef?.toggleMute();
+      return;
+    }
     isMuted = !isMuted;
     if (videoEl) {
       videoEl.muted = isMuted;
@@ -158,6 +194,13 @@
         showMutedAutoplayPill = false;
       }
     }
+  }
+
+  export function getCaptureSource(): CoverCaptureSource | null {
+    if (isSlideshow) {
+      return slideshowRef?.getCaptureSource() ?? null;
+    }
+    return videoEl ?? null;
   }
 
   function handleUnmuteClick(event: MouseEvent) {
@@ -362,43 +405,62 @@
     class="relative flex size-full max-w-6xl items-center justify-center transition-transform duration-150 ease-out"
     style:transform={dragOffsetY === 0 ? undefined : `translate3d(0, ${dragOffsetY}px, 0)`}
   >
-    {#key `${clip.id}:${retryVersion}`}
-      <video
-        {@attach attachVideo}
-        data-testid="player-video"
-        data-clip-id={clip.id}
-        src={videoSrc}
-        poster={clip.cover || undefined}
-        controls
-        playsinline
-        autoplay
+    {#if isSlideshow}
+      <Slideshow
+        bind:this={slideshowRef}
+        itemKey={clip.id}
+        {slides}
+        {soundtrack}
+        title={clip.title}
         muted={isMuted}
-        preload="auto"
-        onloadedmetadata={(event) => handleLoadedMetadata(event.currentTarget)}
-        oncanplay={() => {
-          isBuffering = false;
+        autoNext={autoNextSlideshow}
+        loopOnEnd={false}
+        {clean}
+        onEnded={() => onEnded(slides.length * 4.5)}
+        onMutedChange={(nextMuted) => {
+          isMuted = nextMuted;
         }}
-        onwaiting={() => {
-          isBuffering = true;
-        }}
-        onplaying={() => {
-          isBuffering = false;
-          autoplayBlocked = false;
-          playbackError = null;
-        }}
-        onpause={(event) => handlePause(event.currentTarget)}
-        onseeked={(event) => handleSeeked(event.currentTarget)}
-        ontimeupdate={(event) => handleTimeUpdate(event.currentTarget)}
-        onended={(event) => handleEnded(event.currentTarget)}
-        onerror={(event) => handleError(event.currentTarget)}
-        class="size-full max-h-full max-w-full rounded-xl bg-black object-contain outline-none"
-      >
-        <track kind="captions" />
-      </video>
-    {/key}
+        onProgress={(currentSeconds, totalSeconds) => onProgress(currentSeconds, totalSeconds)}
+      />
+    {:else}
+      {#key `${clip.id}:${retryVersion}`}
+        <video
+          {@attach attachVideo}
+          data-testid="player-video"
+          data-clip-id={clip.id}
+          src={videoSrc}
+          poster={videoPoster}
+          controls
+          playsinline
+          autoplay
+          muted={isMuted}
+          preload="auto"
+          onloadedmetadata={(event) => handleLoadedMetadata(event.currentTarget)}
+          oncanplay={() => {
+            isBuffering = false;
+          }}
+          onwaiting={() => {
+            isBuffering = true;
+          }}
+          onplaying={() => {
+            isBuffering = false;
+            autoplayBlocked = false;
+            playbackError = null;
+          }}
+          onpause={(event) => handlePause(event.currentTarget)}
+          onseeked={(event) => handleSeeked(event.currentTarget)}
+          ontimeupdate={(event) => handleTimeUpdate(event.currentTarget)}
+          onended={(event) => handleEnded(event.currentTarget)}
+          onerror={(event) => handleError(event.currentTarget)}
+          class="size-full max-h-full max-w-full rounded-xl bg-black object-contain outline-none"
+        >
+          <track kind="captions" />
+        </video>
+      {/key}
+    {/if}
   </div>
 
-  {#if isBuffering && !playbackError && !autoplayBlocked}
+  {#if !isSlideshow && isBuffering && !playbackError && !autoplayBlocked}
     <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
       <div class="rounded-full border border-white/10 bg-black/65 px-4 py-2 backdrop-blur-md">
         <LoadingDots />
@@ -406,35 +468,35 @@
     </div>
   {/if}
 
-  {#if resumeLabel && !playbackError}
+  {#if !isSlideshow && resumeLabel && !playbackError}
     <div
       data-testid="player-resume-toast"
-      class="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-teal-400/40 bg-black/80 px-3.5 py-1 text-xs font-medium text-teal-200 shadow-lg backdrop-blur-md"
+      class="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/25 bg-black/82 px-3.5 py-1 text-xs font-medium text-white shadow-lg backdrop-blur-md"
     >
       {resumeLabel}
     </div>
   {/if}
 
-  {#if showMutedAutoplayPill && isMuted && !playbackError && !autoplayBlocked}
+  {#if !isSlideshow && showMutedAutoplayPill && isMuted && !playbackError && !autoplayBlocked}
     <button
       type="button"
       data-no-gesture
       data-testid="player-unmute"
       onclick={handleUnmuteClick}
-      class="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-teal-400/50 bg-black/82 px-3.5 py-1.5 text-xs font-medium text-teal-300 shadow-xl backdrop-blur-md transition hover:border-teal-300 hover:bg-teal-400/20 active:scale-95"
+      class="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/82 px-3.5 py-1.5 text-xs font-medium text-white shadow-xl backdrop-blur-md transition hover:border-white/45 hover:bg-white/15 active:scale-95"
     >
       <Icon icon={mdiVolumeOff} size="0.95rem" aria-hidden />
       <span>声音已静音，点按开启</span>
     </button>
   {/if}
 
-  {#if autoplayBlocked && !playbackError}
+  {#if !isSlideshow && autoplayBlocked && !playbackError}
     <div data-no-gesture class="absolute inset-0 z-20 flex items-center justify-center bg-black/45">
       <button
         type="button"
         data-testid="player-autoplay-retry"
         onclick={handleManualPlay}
-        class="inline-flex items-center gap-2 rounded-full border border-teal-400/60 bg-black/85 px-5 py-2.5 text-sm font-semibold text-teal-300 shadow-2xl backdrop-blur-md transition hover:bg-teal-400/20 active:scale-95"
+        class="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white px-5 py-2.5 text-sm font-semibold text-black shadow-2xl transition hover:bg-zinc-200 active:scale-95"
       >
         <Icon icon={mdiPlay} size="1.25rem" aria-hidden />
         <span>点击播放</span>
@@ -442,7 +504,7 @@
     </div>
   {/if}
 
-  {#if playbackError && playbackError.clipId === clip.id}
+  {#if !isSlideshow && playbackError && playbackError.clipId === clip.id}
     <div
       data-no-gesture
       data-testid="player-error"
@@ -464,7 +526,7 @@
             type="button"
             data-testid="player-retry"
             onclick={handleRetry}
-            class="inline-flex items-center gap-1.5 rounded-full bg-teal-400 px-4 py-2 text-sm font-semibold text-black transition hover:bg-teal-300 active:scale-95"
+            class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black transition hover:bg-zinc-200 active:scale-95"
           >
             <Icon icon={mdiRefresh} size="1rem" aria-hidden />
             <span>重试播放</span>

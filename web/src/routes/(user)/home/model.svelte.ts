@@ -15,12 +15,45 @@ import { browser } from '$app/env';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import {
+  DOUYIN_BOOKMARKED_PREFIX,
+  DOUYIN_LIKED_PREFIX,
   extractDouyinId,
   getOriginalVideoUrl,
   mergeDouyinVideos,
   parseDouyinDescription,
   type VideoHubItem,
 } from '../videohub/videohub.ts';
+import { display } from './display.svelte.ts';
+import { folderAuthor } from './folder-rules.svelte.ts';
+import { folders } from './folders.svelte.ts';
+import { organizer } from './organizer.svelte.ts';
+
+export type VideoHubSlide = {
+  image: string;
+  video?: string;
+};
+
+export type AssetVideoHubMetadata = {
+  liked?: boolean;
+  bookmarked?: boolean;
+  path?: string;
+  likes?: number | null;
+  collects?: number | null;
+  published?: string;
+  link?: string;
+  hasCover?: boolean;
+  width?: number;
+  height?: number;
+  caption?: string;
+  kind?: string;
+  slides?: VideoHubSlide[];
+  soundtrack?: string;
+  legacyIds?: string[];
+};
+
+type AssetWithVideoHub = AssetResponseDto & {
+  videohub?: AssetVideoHubMetadata | null;
+};
 
 export type Clip = {
   id: string;
@@ -42,12 +75,23 @@ export type WatchHistoryEntry = {
 
 export const DEFAULT_PINNED_AUTHORS = ['九品芝麻铲屎官', '刀哥夜谈', '芥末姜酱'] as const;
 export const HISTORY_STORAGE_PREFIX = 'videohub:history:';
+export const LIKES_STORAGE_PREFIX = 'videohub:likes:';
 export const PINNED_STORAGE_PREFIX = 'videohub:pinned:';
 export const PLAYBACK_STORAGE_PREFIX = 'videohub:playback:';
 export const SUPER_FAVORITE_STORAGE_PREFIX = 'videohub:super-favorites:';
 export const SEARCH_PAGE_SIZE = 100;
 
-const VALID_VIEWS = new Set(['home', 'library', 'history', 'author', 'favorites', 'settings']);
+const VALID_VIEWS = new Set([
+  'home',
+  'library',
+  'history',
+  'author',
+  'favorites',
+  'settings',
+  'cinema',
+  'import',
+  'trash',
+]);
 const VALID_SOURCES = new Set(['all', 'bilibili', 'douyin', 'youtube', 'other']);
 const MAX_DEFAULT_PINNED = 3;
 const LABELED_AUTHOR_PATTERN = /^(?:up主|作者)\s*[:：]\s*(.+)$/i;
@@ -178,15 +222,55 @@ function parseDurationSeconds(duration: unknown): number {
   return 0;
 }
 
+function getAssetVideoHub(asset: AssetResponseDto): AssetVideoHubMetadata | undefined {
+  return (asset as AssetWithVideoHub).videohub ?? undefined;
+}
+
+function isCinemaKind(kind: unknown): boolean {
+  if (typeof kind !== 'string') {
+    return false;
+  }
+  const normalized = kind.trim().toLowerCase();
+  return normalized === 'movie' || normalized === 'series';
+}
+
+function isCinemaAsset(asset: AssetResponseDto): boolean {
+  return isCinemaKind(getAssetVideoHub(asset)?.kind);
+}
+
+function collectLegacyIds(assets: AssetResponseDto[], excludeIds: ReadonlySet<string>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const asset of assets) {
+    const legacyIds = getAssetVideoHub(asset)?.legacyIds;
+    if (!Array.isArray(legacyIds)) {
+      continue;
+    }
+    for (const entry of legacyIds) {
+      if (typeof entry !== 'string') {
+        continue;
+      }
+      const cleaned = entry.trim();
+      if (cleaned && !excludeIds.has(cleaned) && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        result.push(cleaned);
+      }
+    }
+  }
+  return result;
+}
+
 function getCoverUrl(asset: AssetResponseDto): string {
+  const vh = getAssetVideoHub(asset);
+  if (vh?.kind === 'slideshow' && vh.hasCover === false && vh.slides?.[0]?.image) {
+    return vh.slides[0].image;
+  }
   return getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Thumbnail, cacheKey: asset.thumbhash });
 }
 
-function buildClipFromAsset(
-  asset: AssetResponseDto,
-  source: 'bilibili' | 'douyin' | 'youtube' | 'other',
-): Clip {
-  const parsed = parseLabeledDescription(asset.exifInfo?.description);
+function buildClipFromAsset(asset: AssetResponseDto, source: 'bilibili' | 'douyin' | 'youtube' | 'other'): Clip {
+  const vh = getAssetVideoHub(asset);
+  const parsed = parseLabeledDescription(asset.exifInfo?.description || vh?.caption);
   const fileStem = getFileStem(asset);
   const tags = mergeTags(parsed.tags, asset.tags);
 
@@ -217,19 +301,31 @@ function buildClipFromDouyinItem(item: VideoHubItem): Clip {
   const effectiveFavorite = item.isFavorite || item.assets.some((asset) => asset.isFavorite);
   const asset =
     item.asset.isFavorite === effectiveFavorite ? item.asset : { ...item.asset, isFavorite: effectiveFavorite };
-  const title = item.headline || getFileStem(asset) || item.douyinId;
+  const vh = getAssetVideoHub(asset);
+  const fallbackParsed = !item.headline && vh?.caption ? parseLabeledDescription(vh.caption) : null;
+  const title = item.headline || fallbackParsed?.headline || getFileStem(asset) || item.douyinId;
+  const author = item.author || fallbackParsed?.author || '';
+  const tags = mergeTags(item.tags.length > 0 ? item.tags : (fallbackParsed?.tags ?? []), asset.tags);
 
   return {
     id: asset.id,
     source: 'douyin',
     title,
-    author: item.author,
-    tags: mergeTags(item.tags, asset.tags),
+    author,
+    tags,
     duration: parseDurationSeconds(asset.duration),
     cover: getCoverUrl(asset),
     url: getOriginalVideoUrl(asset),
     asset,
   };
+}
+
+function resolveClipView(clip: Clip): Clip {
+  const customAuthor = organizer.author(clip.id).trim() || folderAuthor(clip.asset);
+  if (customAuthor && customAuthor !== clip.author) {
+    return { ...clip, author: customAuthor };
+  }
+  return clip;
 }
 
 function computeDefaultPinned(clips: Clip[]): string[] {
@@ -359,24 +455,71 @@ function removeStorageKey(key: string): void {
 }
 
 export class HubModel {
-  clips = $state<Clip[]>([]);
   loading = $state(false);
   error = $state('');
   query = $state('');
   view = $state<string>('home');
   source = $state<string>('all');
   author = $state<string>('');
-  pinned = $state<string[]>([]);
-  selected = $state<Clip | null>(null);
-  queue = $state<Clip[]>([]);
   autoNext = $state(false);
   resumeEnabled = $state(true);
   history = $state<Record<string, WatchHistoryEntry>>({});
 
+  #rawClips = $state<Clip[]>([]);
+  #customPinned = $state<string[] | null>(null);
+  #selected = $state<Clip | null>(null);
+  #queue = $state<Clip[]>([]);
+
+  #visibleClips = $derived.by(() => {
+    const result: Clip[] = [];
+    for (const clip of this.#rawClips) {
+      if (this.#isCinemaClip(clip) || organizer.hidden(clip.id)) {
+        continue;
+      }
+      result.push(resolveClipView(clip));
+    }
+    return result;
+  });
+
+  #visibleCinemaClips = $derived.by(() => {
+    const result: Clip[] = [];
+    for (const clip of this.#rawClips) {
+      if (!this.#isCinemaClip(clip) || organizer.hidden(clip.id)) {
+        continue;
+      }
+      result.push(resolveClipView(clip));
+    }
+    return result;
+  });
+
+  #defaultPinned = $derived(computeDefaultPinned(this.#visibleClips));
+
+  #visibleSelected = $derived.by(() => {
+    const current = this.#selected;
+    if (!current || organizer.hidden(current.id)) {
+      return null;
+    }
+    return resolveClipView(current);
+  });
+
+  #visibleQueue = $derived.by(() => {
+    const result: Clip[] = [];
+    for (const clip of this.#queue) {
+      if (organizer.hidden(clip.id)) {
+        continue;
+      }
+      result.push(resolveClipView(clip));
+    }
+    return result;
+  });
+
   #abortController: AbortController | null = null;
   #authPromise: Promise<void> | null = null;
   #loadingLibraryPromise: Promise<void> | null = null;
-  #hasLoadedLibrary = false;
+  #hasLoadedLibrary = $state(false);
+  get assembling() {
+    return !this.#hasLoadedLibrary && !this.error && this.#abortController !== null;
+  }
   #nextPage: number | undefined = 1;
   #nextCursor: string | undefined = undefined;
   #visitedTokens = new SvelteSet<string>();
@@ -386,12 +529,58 @@ export class HubModel {
   #orderedKeySet = new Set<string>();
   #otherClipsByKey = new Map<string, Clip>();
   #clipAssets = new Map<string, AssetResponseDto[]>();
-  #pendingPreferenceIds = new Set<string>();
+  #legacyIdsByPostId = new Map<string, string[]>();
+  #pendingSavedIds = new Set<string>();
+  #likeIds = new SvelteSet<string>();
   #superFavoriteIds = new SvelteSet<string>();
-  #hasCustomPinned = false;
   #activeUserId: string | null = null;
   #listenersAttached = false;
   #unsubscribeAssetUpdate: (() => void) | null = null;
+
+  douyinIds = $derived.by(() => {
+    const ids = new Set<string>();
+    for (const clip of this.#rawClips) {
+      const id = extractDouyinId(clip.asset.originalPath);
+      if (id) ids.add(id);
+    }
+    return ids;
+  });
+
+  get clips(): Clip[] {
+    return this.#visibleClips;
+  }
+
+  set clips(value: Clip[]) {
+    this.#rawClips = value;
+  }
+
+  get cinemaClips(): Clip[] {
+    return this.#visibleCinemaClips;
+  }
+
+  get pinned(): string[] {
+    return this.#customPinned ?? this.#defaultPinned;
+  }
+
+  set pinned(value: string[]) {
+    this.#customPinned = value;
+  }
+
+  get selected(): Clip | null {
+    return this.#visibleSelected;
+  }
+
+  set selected(value: Clip | null) {
+    this.#selected = value;
+  }
+
+  get queue(): Clip[] {
+    return this.#visibleQueue;
+  }
+
+  set queue(value: Clip[]) {
+    this.#queue = value;
+  }
 
   constructor() {
     this.#syncFromUrl(this.#readCurrentUrl(), false);
@@ -415,6 +604,16 @@ export class HubModel {
     await this.#startLibraryLoad();
   }
 
+  loadAuthors(): Promise<void> {
+    if (this.#hasLoadedLibrary) {
+      return Promise.resolve();
+    }
+    if (this.#loadingLibraryPromise) {
+      return this.#loadingLibraryPromise;
+    }
+    return this.#startLibraryLoad();
+  }
+
   destroy(): void {
     this.#abortController?.abort();
     this.#abortController = null;
@@ -424,8 +623,8 @@ export class HubModel {
 
   navigate(view: string, source?: string, author?: string): void {
     const nextView = normalizeView(view);
-    const nextSource = normalizeSource(source);
-    const nextAuthor = nextView === 'author' ? (author ?? '').trim() : '';
+    const nextSource = source === undefined ? (nextView === 'author' ? this.source : 'all') : normalizeSource(source);
+    const nextAuthor = nextView === 'author' ? (author === undefined ? this.author : author.trim()) : '';
 
     const changed = this.view !== nextView || this.source !== nextSource || this.author !== nextAuthor;
     this.view = nextView;
@@ -449,28 +648,29 @@ export class HubModel {
       return;
     }
     this.#ensureUserStorage();
-    this.#hasCustomPinned = true;
 
-    const nextPinned = this.pinned.includes(cleaned)
-      ? this.pinned.filter((entry) => entry !== cleaned)
-      : [...this.pinned, cleaned];
-    this.pinned = nextPinned;
+    const currentPinned = this.pinned;
+    const nextPinned = currentPinned.includes(cleaned)
+      ? currentPinned.filter((entry) => entry !== cleaned)
+      : [...currentPinned, cleaned];
+    this.#customPinned = nextPinned;
     writeStorageJson(this.#pinnedStorageKey(), nextPinned);
   }
 
   play(clip: Clip): void {
-    this.queue = [];
-    this.selected = clip;
+    this.#queue = [];
+    this.#selected = organizer.hidden(clip.id) ? null : clip;
   }
 
   playQueue(clips: Clip[]): void {
-    this.queue = [...clips];
-    this.selected = this.queue[0] ?? null;
+    const visible = clips.filter((clip) => !organizer.hidden(clip.id));
+    this.#queue = visible;
+    this.#selected = visible[0] ?? null;
   }
 
   close(): void {
-    this.queue = [];
-    this.selected = null;
+    this.#queue = [];
+    this.#selected = null;
   }
 
   savePlayback(autoNext: boolean, resumeEnabled: boolean): void {
@@ -487,58 +687,70 @@ export class HubModel {
 
   preference(clip: Clip): number {
     this.#ensureUserStorage();
-    if (!this.#isClipFavorite(clip)) {
-      return 0;
-    }
-    if (this.#superFavoriteIds.has(clip.id) || this.#superFavoriteIds.has(clip.asset.id)) {
+    if (this.#hasClipIdInSet(clip, this.#superFavoriteIds)) {
       return 2;
     }
-    return 1;
+    if (this.#hasClipIdInSet(clip, this.#likeIds)) {
+      return 1;
+    }
+    return 0;
   }
 
-  async setPreference(clip: Clip, level: number): Promise<void> {
+  setPreference(clip: Clip, level: number): void {
     this.#ensureUserStorage();
-    if (this.#pendingPreferenceIds.has(clip.id)) {
-      return;
-    }
-
     const targetLevel = level >= 2 ? 2 : level <= 0 ? 0 : 1;
-    const previousLevel = this.preference(clip);
-    if (previousLevel === targetLevel) {
+    if (this.preference(clip) === targetLevel) {
+      return;
+    }
+    if (targetLevel === 0) {
+      this.#applyLikeState(clip, false);
+      this.#applySuperFavoriteState(clip, false);
+    } else if (targetLevel === 1) {
+      this.#applyLikeState(clip, true);
+      this.#applySuperFavoriteState(clip, false);
+    } else {
+      this.#applyLikeState(clip, true);
+      this.#applySuperFavoriteState(clip, true);
+    }
+  }
+
+  saved(clip: Clip): boolean {
+    return this.#isClipFavorite(clip);
+  }
+
+  async setSaved(clip: Clip, value: boolean): Promise<void> {
+    this.#ensureUserStorage();
+    if (this.#pendingSavedIds.has(clip.id)) {
       return;
     }
 
-    const previousFavorite = this.#isClipFavorite(clip);
-    const nextFavorite = targetLevel > 0;
-    const hadSuperFavorite = this.#superFavoriteIds.has(clip.id) || this.#superFavoriteIds.has(clip.asset.id);
-
-    this.#applySuperFavoriteState(clip, targetLevel === 2);
-
-    if (nextFavorite === previousFavorite) {
+    const previousSaved = this.#isClipFavorite(clip);
+    const nextSaved = Boolean(value);
+    if (previousSaved === nextSaved) {
       return;
     }
 
-    const assets = this.#clipAssets.get(clip.id) ?? [clip.asset];
+    const assets = this.#getClipAssets(clip);
     const favoritedCopies = assets.filter((asset) => asset.isFavorite);
-    const targets = nextFavorite ? [clip.asset] : favoritedCopies.length > 0 ? favoritedCopies : [clip.asset];
+    const targets = nextSaved ? [clip.asset] : favoritedCopies.length > 0 ? favoritedCopies : [clip.asset];
     const originalFavorites = new Map<string, boolean>(targets.map((target) => [target.id, target.isFavorite]));
 
-    this.#pendingPreferenceIds.add(clip.id);
+    this.#pendingSavedIds.add(clip.id);
 
     try {
       for (let index = 0; index < targets.length; index++) {
         const target = targets[index];
         const isLast = index === targets.length - 1;
-        this.#setAssetFavorite(clip.id, target.id, nextFavorite);
+        this.#setAssetFavorite(clip.id, target.id, nextSaved);
 
         let failed = false;
         await executeMutation(
           () =>
             updateAssetMutation({
-              success: isLast ? { toast: nextFavorite ? 'added_to_favorites' : 'removed_from_favorites' } : undefined,
-              error: { toast: 'errors.unable_to_add_remove_favorites', values: { favorite: previousFavorite } },
+              success: isLast ? { toast: nextSaved ? 'added_to_favorites' : 'removed_from_favorites' } : undefined,
+              error: { toast: 'errors.unable_to_add_remove_favorites', values: { favorite: previousSaved } },
             }),
-          [{ id: target.id, updateAssetDto: { isFavorite: nextFavorite } }],
+          [{ id: target.id, updateAssetDto: { isFavorite: nextSaved } }],
           {
             onSuccess: (updated) => {
               this.#syncAssetUpdate(updated);
@@ -550,14 +762,21 @@ export class HubModel {
         );
 
         if (failed) {
-          this.#setAssetFavorite(clip.id, target.id, originalFavorites.get(target.id) ?? previousFavorite);
-          this.#applySuperFavoriteState(clip, hadSuperFavorite);
+          this.#setAssetFavorite(clip.id, target.id, originalFavorites.get(target.id) ?? previousSaved);
           break;
         }
       }
     } finally {
-      this.#pendingPreferenceIds.delete(clip.id);
+      this.#pendingSavedIds.delete(clip.id);
     }
+  }
+
+  platformLiked(clip: Clip): boolean {
+    return this.#hasImportedLike(clip) || this.preference(clip) > 0;
+  }
+
+  platformSaved(clip: Clip): boolean {
+    return this.#hasImportedBookmark(clip) || this.saved(clip);
   }
 
   clearHistory(): void {
@@ -567,6 +786,7 @@ export class HubModel {
   }
 
   record(clip: Clip, time: number, duration: number): void {
+    if (display.pauseHistory) return;
     this.#ensureUserStorage();
     const assetId = clip.asset?.id || clip.id;
     const safeTime = Number.isFinite(time) && time >= 0 ? time : 0;
@@ -598,13 +818,10 @@ export class HubModel {
   }
 
   #ensureLibraryLoaded(): Promise<void> {
-    if (this.view === 'settings' || this.#hasLoadedLibrary) {
+    if (this.view === 'settings') {
       return Promise.resolve();
     }
-    if (this.#loadingLibraryPromise) {
-      return this.#loadingLibraryPromise;
-    }
-    return this.#startLibraryLoad();
+    return this.loadAuthors();
   }
 
   async #startLibraryLoad(): Promise<void> {
@@ -614,7 +831,7 @@ export class HubModel {
 
     this.loading = true;
     this.error = '';
-    this.clips = [];
+    this.#rawClips = [];
     this.#hasLoadedLibrary = false;
     this.#nextPage = 1;
     this.#nextCursor = undefined;
@@ -624,6 +841,7 @@ export class HubModel {
     this.#orderedKeySet.clear();
     this.#otherClipsByKey.clear();
     this.#clipAssets.clear();
+    this.#legacyIdsByPostId.clear();
 
     const task = (async () => {
       try {
@@ -669,7 +887,7 @@ export class HubModel {
 
         this.#mergePageAssets(response.assets.items, currentUserId);
 
-        if (this.loading && this.clips.length > 0) {
+        if (this.loading && (this.clips.length > 0 || this.cinemaClips.length > 0)) {
           this.loading = false;
         }
 
@@ -714,7 +932,7 @@ export class HubModel {
       }
       const message = error instanceof Error ? error.message : '加载视频列表失败';
       this.loading = false;
-      if (this.clips.length === 0) {
+      if (this.#rawClips.length === 0) {
         this.error = message;
       } else {
         this.#hasLoadedLibrary = true;
@@ -762,7 +980,8 @@ export class HubModel {
       const effectiveFavorite = this.#localFavoriteOverrides.has(rawAsset.id)
         ? this.#localFavoriteOverrides.get(rawAsset.id)!
         : rawAsset.isFavorite;
-      const asset = effectiveFavorite === rawAsset.isFavorite ? rawAsset : { ...rawAsset, isFavorite: effectiveFavorite };
+      const asset =
+        effectiveFavorite === rawAsset.isFavorite ? rawAsset : { ...rawAsset, isFavorite: effectiveFavorite };
       const source = detectSource(asset.originalPath);
       const key = `asset:${asset.id}`;
       if (!this.#orderedKeySet.has(key)) {
@@ -779,6 +998,7 @@ export class HubModel {
 
     const nextClips: Clip[] = [];
     const nextClipAssets = new Map<string, AssetResponseDto[]>();
+    const nextLegacyIds = new Map<string, string[]>();
 
     for (const key of this.#orderedKeys) {
       if (key.startsWith('douyin:')) {
@@ -790,6 +1010,11 @@ export class HubModel {
         const clip = buildClipFromDouyinItem(item);
         nextClips.push(clip);
         nextClipAssets.set(clip.id, item.assets);
+        const excludeIds = new Set([clip.id, ...item.assets.map((asset) => asset.id)]);
+        const legacyIds = item.assets.some(isCinemaAsset) ? [] : collectLegacyIds(item.assets, excludeIds);
+        if (legacyIds.length > 0) {
+          nextLegacyIds.set(clip.id, legacyIds);
+        }
       } else {
         const clip = this.#otherClipsByKey.get(key);
         if (!clip) {
@@ -797,15 +1022,17 @@ export class HubModel {
         }
         nextClips.push(clip);
         nextClipAssets.set(clip.id, [clip.asset]);
+        const legacyIds = isCinemaAsset(clip.asset) ? [] : collectLegacyIds([clip.asset], new Set([clip.id]));
+        if (legacyIds.length > 0) {
+          nextLegacyIds.set(clip.id, legacyIds);
+        }
       }
     }
 
     this.#clipAssets = nextClipAssets;
-    this.clips = nextClips;
-
-    if (!this.#hasCustomPinned) {
-      this.pinned = computeDefaultPinned(nextClips);
-    }
+    this.#legacyIdsByPostId = nextLegacyIds;
+    this.#mergeLegacyIdsForUser(nextLegacyIds);
+    this.#rawClips = nextClips;
   }
 
   #resolveUserId(): string {
@@ -814,6 +1041,10 @@ export class HubModel {
 
   #historyStorageKey(userId = this.#resolveUserId()): string {
     return `${HISTORY_STORAGE_PREFIX}${userId}`;
+  }
+
+  #likesStorageKey(userId = this.#resolveUserId()): string {
+    return `${LIKES_STORAGE_PREFIX}${userId}`;
   }
 
   #pinnedStorageKey(userId = this.#resolveUserId()): string {
@@ -835,24 +1066,123 @@ export class HubModel {
     }
     this.#activeUserId = userId;
     this.#hydrateHistory(userId);
+    this.#hydrateLikes(userId);
     this.#hydratePinned(userId);
     this.#hydratePlayback(userId);
     this.#hydrateSuperFavorites(userId);
+    if (this.#legacyIdsByPostId.size > 0) {
+      this.#mergeLegacyIdsForUser(this.#legacyIdsByPostId);
+    }
+  }
+
+  #mergeLegacyIdsForUser(legacyByPostId: ReadonlyMap<string, string[]>): void {
+    if (legacyByPostId.size === 0) {
+      return;
+    }
+
+    let likesChanged = false;
+    let superChanged = false;
+    let nextHistory: Record<string, WatchHistoryEntry> | null = null;
+
+    for (const [postId, legacyIds] of legacyByPostId.entries()) {
+      let matchedLike = false;
+      let matchedSuper = false;
+      let bestEntry = (nextHistory ?? this.history)[postId];
+      const matchedHistoryIds: string[] = [];
+
+      for (const legacyId of legacyIds) {
+        if (this.#likeIds.delete(legacyId)) {
+          matchedLike = true;
+          likesChanged = true;
+        }
+        if (this.#superFavoriteIds.delete(legacyId)) {
+          matchedSuper = true;
+          superChanged = true;
+        }
+        const entry = (nextHistory ?? this.history)[legacyId];
+        if (entry) {
+          matchedHistoryIds.push(legacyId);
+          if (!bestEntry || entry.at > bestEntry.at) {
+            bestEntry = entry;
+          }
+        }
+      }
+
+      if (matchedLike && !this.#likeIds.has(postId)) {
+        this.#likeIds.add(postId);
+        likesChanged = true;
+      }
+      if (matchedSuper && !this.#superFavoriteIds.has(postId)) {
+        this.#superFavoriteIds.add(postId);
+        superChanged = true;
+      }
+      if (matchedHistoryIds.length > 0) {
+        if (!nextHistory) {
+          nextHistory = { ...this.history };
+        }
+        for (const legacyId of matchedHistoryIds) {
+          delete nextHistory[legacyId];
+        }
+        if (bestEntry) {
+          nextHistory[postId] = bestEntry;
+        }
+      }
+    }
+
+    if (likesChanged) {
+      writeStorageJson(this.#likesStorageKey(), [...this.#likeIds]);
+    }
+    if (superChanged) {
+      writeStorageJson(this.#superFavoriteStorageKey(), [...this.#superFavoriteIds]);
+    }
+    if (nextHistory) {
+      this.history = nextHistory;
+      writeStorageJson(this.#historyStorageKey(), nextHistory);
+    }
+
+    const currentFolders = folders.items;
+    if (currentFolders.length > 0) {
+      for (const folder of currentFolders) {
+        const folderIdSet = new Set(folder.ids);
+        const toAdd: string[] = [];
+        const toDrop: string[] = [];
+        for (const [postId, legacyIds] of legacyByPostId.entries()) {
+          let matchedAny = false;
+          for (const legacyId of legacyIds) {
+            if (folderIdSet.has(legacyId)) {
+              toDrop.push(legacyId);
+              matchedAny = true;
+            }
+          }
+          if (matchedAny && !folderIdSet.has(postId) && !toAdd.includes(postId)) {
+            toAdd.push(postId);
+          }
+        }
+        if (toAdd.length > 0) {
+          folders.add(folder.id, toAdd);
+        }
+        if (toDrop.length > 0) {
+          folders.drop(folder.id, toDrop);
+        }
+      }
+    }
   }
 
   #hydrateHistory(userId: string): void {
     this.history = sanitizeHistoryRecord(readStorageJson(this.#historyStorageKey(userId)));
   }
 
+  #hydrateLikes(userId: string): void {
+    const saved = sanitizeStringList(readStorageJson(this.#likesStorageKey(userId))) ?? [];
+    this.#likeIds.clear();
+    for (const id of saved) {
+      this.#likeIds.add(id);
+    }
+  }
+
   #hydratePinned(userId: string): void {
     const saved = sanitizeStringList(readStorageJson(this.#pinnedStorageKey(userId)));
-    if (saved === null) {
-      this.#hasCustomPinned = false;
-      this.pinned = computeDefaultPinned(this.clips);
-      return;
-    }
-    this.#hasCustomPinned = true;
-    this.pinned = saved;
+    this.#customPinned = saved;
   }
 
   #hydratePlayback(userId: string): void {
@@ -875,11 +1205,78 @@ export class HubModel {
     }
   }
 
-  #applySuperFavoriteState(clip: Clip, enabled: boolean): void {
-    const assets = this.#clipAssets.get(clip.id) ?? [clip.asset];
+  #getClipAssets(clip: Clip): AssetResponseDto[] {
+    return this.#clipAssets.get(clip.id) ?? [clip.asset];
+  }
+
+  #isCinemaClip(clip: Clip): boolean {
+    if (isCinemaAsset(clip.asset)) {
+      return true;
+    }
+    const assets = this.#clipAssets.get(clip.id);
+    return Boolean(assets?.some(isCinemaAsset));
+  }
+
+  #hasClipIdInSet(clip: Clip, idSet: SvelteSet<string>): boolean {
+    if (idSet.has(clip.id) || idSet.has(clip.asset.id)) {
+      return true;
+    }
+    for (const asset of this.#getClipAssets(clip)) {
+      if (idSet.has(asset.id)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  #hasImportedLike(clip: Clip): boolean {
+    for (const asset of this.#getClipAssets(clip)) {
+      const vh = getAssetVideoHub(asset);
+      if (vh?.liked !== undefined) {
+        if (vh.liked) {
+          return true;
+        }
+      } else if (asset.originalPath.startsWith(DOUYIN_LIKED_PREFIX)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  #hasImportedBookmark(clip: Clip): boolean {
+    for (const asset of this.#getClipAssets(clip)) {
+      const vh = getAssetVideoHub(asset);
+      if (vh?.bookmarked !== undefined) {
+        if (vh.bookmarked) {
+          return true;
+        }
+      } else if (asset.originalPath.startsWith(DOUYIN_BOOKMARKED_PREFIX)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  #applyLikeState(clip: Clip, enabled: boolean): void {
+    const assets = this.#getClipAssets(clip);
+    const primaryId = clip.asset?.id || clip.id;
     if (enabled) {
-      this.#superFavoriteIds.add(clip.id);
-      this.#superFavoriteIds.add(clip.asset.id);
+      this.#likeIds.add(primaryId);
+    } else {
+      this.#likeIds.delete(clip.id);
+      this.#likeIds.delete(clip.asset.id);
+      for (const asset of assets) {
+        this.#likeIds.delete(asset.id);
+      }
+    }
+    writeStorageJson(this.#likesStorageKey(), [...this.#likeIds]);
+  }
+
+  #applySuperFavoriteState(clip: Clip, enabled: boolean): void {
+    const assets = this.#getClipAssets(clip);
+    const primaryId = clip.asset?.id || clip.id;
+    if (enabled) {
+      this.#superFavoriteIds.add(primaryId);
     } else {
       this.#superFavoriteIds.delete(clip.id);
       this.#superFavoriteIds.delete(clip.asset.id);
@@ -908,10 +1305,6 @@ export class HubModel {
 
   #syncAssetUpdate(updated: AssetResponseDto): void {
     this.#localFavoriteOverrides.set(updated.id, updated.isFavorite);
-    if (!updated.isFavorite && this.#superFavoriteIds.has(updated.id)) {
-      this.#superFavoriteIds.delete(updated.id);
-      writeStorageJson(this.#superFavoriteStorageKey(), [...this.#superFavoriteIds]);
-    }
     this.#applyFavoriteToState(updated.id, updated.isFavorite, updated);
   }
 
@@ -950,14 +1343,12 @@ export class HubModel {
       this.#otherClipsByKey.set(key, { ...clip, asset: nextAsset });
     }
 
-    let updatedSelected: Clip | null = this.selected;
+    let updatedSelected: Clip | null = this.#selected;
 
-    this.clips = this.clips.map((clip) => {
+    this.#rawClips = this.#rawClips.map((clip) => {
       const assets = this.#clipAssets.get(clip.id);
       const matchesClip =
-        clip.id === targetClipId ||
-        clip.asset.id === assetId ||
-        Boolean(assets?.some((asset) => asset.id === assetId));
+        clip.id === targetClipId || clip.asset.id === assetId || Boolean(assets?.some((asset) => asset.id === assetId));
       if (!matchesClip) {
         return clip;
       }
@@ -967,12 +1358,7 @@ export class HubModel {
       );
       this.#clipAssets.set(clip.id, nextAssets);
       const groupFavorite = nextAssets.some((asset) => asset.isFavorite);
-      if (updatedDto && !groupFavorite && this.#superFavoriteIds.has(clip.id)) {
-        this.#superFavoriteIds.delete(clip.id);
-        writeStorageJson(this.#superFavoriteStorageKey(), [...this.#superFavoriteIds]);
-      }
-      const baseAsset =
-        clip.asset.id === assetId && updatedDto ? { ...clip.asset, ...updatedDto } : { ...clip.asset };
+      const baseAsset = clip.asset.id === assetId && updatedDto ? { ...clip.asset, ...updatedDto } : { ...clip.asset };
       const nextClip: Clip = {
         ...clip,
         asset: { ...baseAsset, isFavorite: groupFavorite },
@@ -986,7 +1372,7 @@ export class HubModel {
 
     if (
       updatedSelected &&
-      updatedSelected === this.selected &&
+      updatedSelected === this.#selected &&
       (updatedSelected.id === targetClipId || updatedSelected.asset.id === assetId)
     ) {
       const baseAsset =
@@ -999,13 +1385,13 @@ export class HubModel {
       };
     }
 
-    if (updatedSelected !== this.selected) {
-      this.selected = updatedSelected;
+    if (updatedSelected !== this.#selected) {
+      this.#selected = updatedSelected;
     }
 
-    if (this.queue.length > 0) {
-      const clipsById = new Map(this.clips.map((entry) => [entry.id, entry]));
-      this.queue = this.queue.map((entry) => {
+    if (this.#queue.length > 0) {
+      const clipsById = new Map(this.#rawClips.map((entry) => [entry.id, entry]));
+      this.#queue = this.#queue.map((entry) => {
         const synced = clipsById.get(entry.id);
         if (synced) {
           return synced;
@@ -1096,6 +1482,8 @@ export class HubModel {
     const userId = this.#resolveUserId();
     if (event.key === this.#historyStorageKey(userId)) {
       this.#hydrateHistory(userId);
+    } else if (event.key === this.#likesStorageKey(userId)) {
+      this.#hydrateLikes(userId);
     } else if (event.key === this.#pinnedStorageKey(userId)) {
       this.#hydratePinned(userId);
     } else if (event.key === this.#playbackStorageKey(userId)) {

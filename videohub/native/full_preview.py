@@ -4,8 +4,10 @@ import argparse
 import http.client
 import json
 import mimetypes
+import os
 import re
 import signal
+import stat
 import sys
 import threading
 import urllib.error
@@ -15,7 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from catalog import Catalog
+from import_service import ImportBusyError, ImportSafetyError, ImportService
+from upload_service import UploadError, UploadService
 
 LISTEN_HOST = '127.0.0.1'
 LISTEN_PORT = 18475
@@ -36,6 +39,7 @@ UPSTREAM_TIMEOUT_SECONDS = 30.0
 ASSET_FAVORITE_RE = re.compile(r'^/api/assets/([^/]+)$')
 ASSET_ORIGINAL_RE = re.compile(r'^/api/assets/([^/]+)/original$')
 ASSET_THUMBNAIL_RE = re.compile(r'^/api/assets/([^/]+)/thumbnail$')
+SLIDE_FILE_RE = re.compile(r'^/api/videohub/slides/([^/]+)/([^/]+)$')
 LIBRARY_SCAN_RE = re.compile(r'^/api/libraries/[^/]+/scan/?$')
 BILIBILI_COVER_RE = re.compile(r'^https://i[0-2]\.hdslb\.com/bfs/.+$')
 
@@ -77,6 +81,14 @@ IMAGE_MIME_OVERRIDES = {
     '.avif': 'image/avif',
     '.bmp': 'image/bmp',
     '.svg': 'image/svg+xml',
+}
+
+SLIDE_MIME_OVERRIDES = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.mp4': 'video/mp4',
+    '.m4a': 'audio/mp4',
+    '.mp3': 'audio/mpeg',
 }
 
 PLACEHOLDER_SVG = (
@@ -214,10 +226,25 @@ class PreviewServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, server_address: tuple[str, int], catalog: Catalog, owner: str) -> None:
-        self.catalog = catalog
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        import_service: ImportService,
+        owner: str,
+        upload_service: UploadService | None = None,
+    ) -> None:
+        self.import_service = import_service
         self.owner = owner
-        self.catalog_lock = threading.Lock()
+        if upload_service is not None:
+            self.upload_service = upload_service
+        else:
+            root_path = getattr(import_service, '_root_path', None)
+            if root_path is None:
+                catalog = getattr(import_service, 'catalog', None)
+                root_path = getattr(catalog, '_root_path', None)
+            if root_path is None:
+                raise ValueError('upload_service or import_service root path is required')
+            self.upload_service = UploadService(Path(root_path))
         super().__init__(server_address, PreviewRequestHandler)
 
 
@@ -340,13 +367,11 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         return False
 
     def _is_catalog_asset(self, asset_id: str) -> bool:
-        with self.server.catalog_lock:
-            if asset_id in self.server.catalog.paths or asset_id in self.server.catalog.covers:
-                return True
-            return any(item.get('id') == asset_id for item in self.server.catalog.assets)
+        return self.server.import_service.has_asset(asset_id)
 
     def _dispatch(self, method: str) -> None:
         if not self._validate_host_and_origin():
+            self.close_connection = True
             return
 
         parsed = urllib.parse.urlsplit(self.path)
@@ -355,6 +380,36 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         if self._is_disabled_endpoint(req_path):
             self._send_json(403, {'message': 'Read-only preview disables uploads and scans', 'statusCode': 403})
             return
+
+        if req_path == '/api/videohub/upload':
+            if method != 'POST':
+                self._send_upload_error(405, 'METHOD_NOT_ALLOWED', 'Method not allowed')
+                return
+            self._handle_upload(parsed.query)
+            return
+
+        if req_path.startswith('/api/videohub/slides/'):
+            if method not in {'GET', 'HEAD'}:
+                self._send_json(405, {'message': 'Method not allowed', 'statusCode': 405})
+                return
+            slide_match = SLIDE_FILE_RE.match(req_path)
+            if not slide_match:
+                if not self._authenticate_owner():
+                    return
+                self._send_json(403, {'message': 'Invalid slide path', 'statusCode': 403})
+                return
+            asset_id = urllib.parse.unquote(slide_match.group(1))
+            filename = urllib.parse.unquote(slide_match.group(2))
+            self._handle_slide(asset_id, filename, method == 'HEAD')
+            return
+
+        if req_path == '/api/videohub/import':
+            if method == 'GET':
+                self._handle_import_get()
+                return
+            if method == 'POST':
+                self._handle_import_post()
+                return
 
         if method == 'POST' and req_path == '/api/search/metadata':
             self._handle_metadata_search()
@@ -384,6 +439,148 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
                     return
 
         self._proxy_upstream()
+
+    def _handle_import_get(self) -> None:
+        if not self._authenticate_owner():
+            return
+        summary = self.server.import_service.get_import_summary()
+        self._send_json(200, summary)
+
+    def _handle_import_post(self) -> None:
+        if not self._authenticate_owner():
+            return
+
+        body = self._read_request_body(MAX_JSON_BODY_BYTES)
+        if body is None:
+            return
+
+        try:
+            payload = json.loads(body.decode('utf-8')) if body else {}
+        except Exception:
+            self._send_json(400, {'message': 'Invalid JSON payload', 'statusCode': 400})
+            return
+
+        if not isinstance(payload, dict) or not isinstance(payload.get('apply'), bool):
+            self._send_json(400, {'message': 'apply boolean is required', 'statusCode': 400})
+            return
+
+        try:
+            result = self.server.import_service.run_import(apply=payload['apply'])
+        except ImportBusyError:
+            self._send_json(409, {'message': 'Import scan already in progress', 'statusCode': 409})
+            return
+        except ImportSafetyError:
+            self._send_json(503, {'message': 'Media root unavailable or empty; aborted to protect index', 'statusCode': 503})
+            return
+        except ValueError:
+            self._send_json(400, {'message': 'Invalid import configuration', 'statusCode': 400})
+            return
+        except Exception:
+            self._send_json(500, {'message': 'Import scan failed', 'statusCode': 500})
+            return
+
+        self._send_json(200, result)
+
+    def _handle_upload(self, query_string: str) -> None:
+        sec_fetch_site = (self.headers.get('Sec-Fetch-Site') or '').strip().lower()
+        if sec_fetch_site and sec_fetch_site not in {'same-origin', 'none'}:
+            self._send_upload_error(403, 'FORBIDDEN_ORIGIN', 'Cross-origin upload request forbidden')
+            return
+
+        referer = self.headers.get('Referer')
+        if referer is not None:
+            parsed_ref = urllib.parse.urlsplit(referer.strip())
+            ref_origin = f'{parsed_ref.scheme}://{parsed_ref.netloc}'.lower()
+            if ref_origin != ALLOWED_ORIGIN:
+                self._send_upload_error(403, 'FORBIDDEN_ORIGIN', 'Forbidden referer origin')
+                return
+
+        if not self._authenticate_owner():
+            self.close_connection = True
+            return
+
+        raw_content_type = self.headers.get('Content-Type') or ''
+        media_type = raw_content_type.split(';', 1)[0].strip().lower()
+        if media_type != 'application/octet-stream':
+            self._send_upload_error(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/octet-stream')
+            return
+
+        transfer_encoding = (self.headers.get('Transfer-Encoding') or '').strip().lower()
+        if 'chunked' in transfer_encoding:
+            self._send_upload_error(
+                400,
+                'UNSUPPORTED_TRANSFER_ENCODING',
+                'Chunked transfer encoding is not supported; provide Content-Length',
+            )
+            return
+
+        raw_len = self.headers.get('Content-Length')
+        if raw_len is None or not raw_len.strip():
+            self._send_upload_error(411, 'LENGTH_REQUIRED', 'Content-Length header is required')
+            return
+        try:
+            content_length = int(raw_len.strip())
+        except ValueError:
+            self._send_upload_error(400, 'INVALID_CONTENT_LENGTH', 'Invalid Content-Length header')
+            return
+        if content_length <= 0:
+            self._send_upload_error(400, 'INVALID_CONTENT_LENGTH', 'Content-Length must be positive')
+            return
+        if content_length > self.server.upload_service.max_bytes:
+            self._send_upload_error(
+                413,
+                'PAYLOAD_TOO_LARGE',
+                f'Upload exceeds maximum size of {self.server.upload_service.max_bytes} bytes',
+            )
+            return
+
+        query_params = urllib.parse.parse_qs(query_string, keep_blank_values=True)
+        for key in query_params:
+            if key not in {'kind', 'author', 'name'}:
+                self._send_upload_error(400, 'INVALID_QUERY', f'Unsupported query parameter: {key}')
+                return
+            if len(query_params[key]) > 1:
+                self._send_upload_error(400, 'INVALID_QUERY', f'Duplicate query parameter: {key}')
+                return
+
+        kind_list = query_params.get('kind')
+        name_list = query_params.get('name')
+        author_list = query_params.get('author')
+        if not kind_list:
+            self._send_upload_error(400, 'MISSING_KIND', 'kind query parameter is required')
+            return
+        if not name_list:
+            self._send_upload_error(400, 'MISSING_NAME', 'name query parameter is required')
+            return
+
+        kind = kind_list[0]
+        name = name_list[0]
+        author = author_list[0] if author_list else None
+
+        try:
+            self.server.upload_service.resolve_target(kind, author, name)
+        except UploadError as exc:
+            self._send_upload_error(exc.status_code, exc.code, exc.message)
+            return
+
+        if (self.headers.get('Expect') or '').strip().lower() == '100-continue':
+            self.send_response_only(100)
+            self.end_headers()
+            self.wfile.flush()
+
+        try:
+            rel_path = self.server.upload_service.save_stream(kind, author, name, self.rfile, content_length)
+        except UploadError as exc:
+            self._send_upload_error(exc.status_code, exc.code, exc.message)
+            return
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+            return
+        except Exception:
+            self._send_upload_error(500, 'UPLOAD_FAILED', 'Failed to store uploaded video')
+            return
+
+        self._send_json(201, {'path': rel_path})
 
     def _handle_metadata_search(self) -> None:
         body = self._read_request_body(MAX_JSON_BODY_BYTES)
@@ -420,8 +617,7 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         is_favorite_filter = payload.get('isFavorite')
         with_deleted = bool(payload.get('withDeleted', False))
 
-        with self.server.catalog_lock:
-            assets_snapshot = list(self.server.catalog.assets)
+        assets_snapshot = self.server.import_service.get_assets_snapshot()
 
         filtered: list[dict[str, Any]] = []
         for item in assets_snapshot:
@@ -475,8 +671,7 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            with self.server.catalog_lock:
-                updated = self.server.catalog.favorite(asset_id, payload['isFavorite'])
+            updated = self.server.import_service.favorite(asset_id, payload['isFavorite'])
         except KeyError:
             self._send_json(404, {'message': 'Asset not found', 'statusCode': 404})
             return
@@ -486,29 +681,67 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
 
         self._send_json(200, updated)
 
+    def _handle_slide(self, asset_id: str, filename: str, head_only: bool) -> None:
+        if not self._authenticate_owner():
+            return
+
+        if '/' in asset_id or '\\' in asset_id or '\x00' in asset_id or asset_id in {'.', '..'}:
+            self._send_json(403, {'message': 'Forbidden slide path', 'statusCode': 403})
+            return
+        if '/' in filename or '\\' in filename or '\x00' in filename or filename in {'.', '..'}:
+            self._send_json(403, {'message': 'Forbidden slide path', 'statusCode': 403})
+            return
+
+        slide_path = self.server.import_service.get_slide_path(asset_id, filename)
+        if slide_path is None:
+            self._send_json(404, {'message': 'Slide media not found', 'statusCode': 404})
+            return
+
+        mime_type = SLIDE_MIME_OVERRIDES.get(slide_path.suffix.lower())
+        if mime_type is None:
+            self._send_json(404, {'message': 'Slide media not found', 'statusCode': 404})
+            return
+
+        self._serve_file_with_range(slide_path, mime_type, head_only)
+
     def _handle_original(self, asset_id: str, head_only: bool) -> None:
         if not self._authenticate_owner():
             return
 
-        with self.server.catalog_lock:
-            media_path = self.server.catalog.paths.get(asset_id)
+        media_path = self.server.import_service.get_media_path(asset_id)
 
-        if media_path is None or not isinstance(media_path, Path) or not media_path.is_file():
+        if media_path is None or not isinstance(media_path, Path) or media_path.is_symlink() or not media_path.is_file():
             self._send_json(404, {'message': 'Original asset not found', 'statusCode': 404})
             return
 
+        mime_type = guess_video_mime(media_path)
+        self._serve_file_with_range(media_path, mime_type, head_only)
+
+    def _serve_file_with_range(self, media_path: Path, mime_type: str, head_only: bool) -> None:
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
         try:
-            file_size = media_path.stat().st_size
+            fd = os.open(media_path, flags)
         except OSError:
-            self._send_json(404, {'message': 'Original asset unavailable', 'statusCode': 404})
+            self._send_json(404, {'message': 'Media asset unavailable', 'statusCode': 404})
             return
 
-        mime_type = guess_video_mime(media_path)
-        range_header = self.headers.get('Range')
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                os.close(fd)
+                self._send_json(404, {'message': 'Media asset not found', 'statusCode': 404})
+                return
+            file_size = st.st_size
+        except OSError:
+            os.close(fd)
+            self._send_json(404, {'message': 'Media asset unavailable', 'statusCode': 404})
+            return
 
+        range_header = self.headers.get('Range')
         if range_header is not None:
             byte_range = parse_byte_range(range_header, file_size)
             if byte_range is None:
+                os.close(fd)
                 self.send_response(416)
                 self.send_header('Content-Range', f'bytes */{file_size}')
                 self.send_header('Content-Length', '0')
@@ -525,7 +758,9 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'private, max-age=3600')
             self.end_headers()
             if not head_only:
-                self._stream_file_range(media_path, start, content_length)
+                self._stream_fd_range(fd, start, content_length)
+            else:
+                os.close(fd)
             return
 
         self.send_response(200)
@@ -535,7 +770,25 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'private, max-age=3600')
         self.end_headers()
         if not head_only:
-            self._stream_file_range(media_path, 0, file_size)
+            self._stream_fd_range(fd, 0, file_size)
+        else:
+            os.close(fd)
+
+    def _stream_fd_range(self, fd: int, offset: int, remaining: int) -> None:
+        try:
+            with os.fdopen(fd, 'rb') as fp:
+                if offset > 0:
+                    fp.seek(offset)
+                left = remaining
+                while left > 0:
+                    chunk = fp.read(min(STREAM_CHUNK_BYTES, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def _stream_file_range(self, file_path: Path, offset: int, remaining: int) -> None:
         try:
@@ -557,8 +810,7 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         if not self._authenticate_owner():
             return
 
-        with self.server.catalog_lock:
-            cover = self.server.catalog.covers.get(asset_id)
+        cover = self.server.import_service.get_cover(asset_id)
 
         if isinstance(cover, Path):
             if cover.is_file():
@@ -691,6 +943,17 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self._write_bytes(body)
 
+    def _send_upload_error(self, status: int, error_code: str, message: str) -> None:
+        self.close_connection = True
+        payload = {'error': error_code, 'message': message, 'statusCode': status}
+        body = json.dumps(payload, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self._write_bytes(body)
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='VideoHub local read-only preview proxy')
@@ -703,8 +966,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    catalog = Catalog(Path(args.index), Path(args.root), args.owner, Path(args.state))
-    server = PreviewServer((LISTEN_HOST, LISTEN_PORT), catalog, args.owner)
+    root_path = Path(args.root)
+    import_service = ImportService(Path(args.index), root_path, args.owner, Path(args.state))
+    upload_service = UploadService(root_path)
+    server = PreviewServer((LISTEN_HOST, LISTEN_PORT), import_service, args.owner, upload_service=upload_service)
 
     def handle_signal(_signum: int, _frame: Any) -> None:
         threading.Thread(target=server.shutdown, daemon=True).start()

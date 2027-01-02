@@ -14,16 +14,23 @@
   import LibraryHistoryPanel from './LibraryHistoryPanel.svelte';
   import LibraryListRow from './LibraryListRow.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
+  import { display } from './display.svelte.ts';
   import {
     SORT_OPTIONS,
+    getResponsiveGridVars,
+    getSourceLabel,
     matchesClipQuery,
     sortClips,
+    type PlatformRecordFilter,
     type PreferenceFilter,
     type SortOption,
     type SourceFilter,
     type ViewMode,
   } from './library-helpers.ts';
   import type { HubModel } from './model.svelte.ts';
+  import { organizer } from './organizer.svelte.ts';
+
+  type FilterDropdownKind = 'source' | 'platform' | 'preference' | 'sort';
 
   interface Props {
     hub: HubModel;
@@ -31,23 +38,25 @@
 
   let { hub }: Props = $props();
 
-  const BATCH_SIZE = 48;
-
   let preferenceFilter = $state<PreferenceFilter>('all');
+  let platformFilter = $state<PlatformRecordFilter>('all');
   let sortBy = $state<SortOption>('newest');
   let viewMode = $state<ViewMode>('grid');
-  let sortMenuOpen = $state(false);
+  let openDropdown = $state<FilterDropdownKind | null>(null);
+  let dropdownPosition = $state<{ left: number; top: number }>({ left: 12, top: 64 });
   let isBatchMode = $state(false);
   let isApplyingBatch = $state(false);
-  let visibleCount = $state(BATCH_SIZE);
+  let visibleCount = $state(Math.max(24, display.batch || 72));
   let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
   const selectedIds = new SvelteSet<string>();
 
-  const hasOtherClips = $derived(hub.clips.some((clip) => clip.source === 'other'));
+  const batchSize = $derived(Math.max(24, display.batch || 72));
+  const gridVars = $derived(getResponsiveGridVars((base) => display.columns(base), display.density));
+  const hasOtherClips = $derived(hub.clips.some((clip) => !organizer.hidden(clip.id) && clip.source === 'other'));
 
   const sourceOptions = $derived.by(() => {
     const base: Array<{ id: SourceFilter; label: string }> = [
-      { id: 'all', label: '全部' },
+      { id: 'all', label: '全部来源' },
       { id: 'bilibili', label: '哔哩哔哩' },
       { id: 'douyin', label: '抖音' },
       { id: 'youtube', label: 'YouTube' },
@@ -63,21 +72,55 @@
       ? hub.source
       : 'all',
   );
+  const showPlatformFilter = $derived(activeSource === 'bilibili' || activeSource === 'douyin');
+
+  $effect(() => {
+    if (!showPlatformFilter && platformFilter !== 'all') {
+      platformFilter = 'all';
+    }
+    if (!showPlatformFilter && openDropdown === 'platform') {
+      openDropdown = null;
+    }
+  });
 
   const filteredClips = $derived.by(() => {
     const matched = hub.clips.filter((clip) => {
+      if (organizer.hidden(clip.id)) {
+        return false;
+      }
       if (activeSource !== 'all' && clip.source !== activeSource) {
         return false;
+      }
+      if (showPlatformFilter) {
+        if (platformFilter === 'liked' && !hub.platformLiked(clip)) {
+          return false;
+        }
+        if (platformFilter === 'saved' && !hub.platformSaved(clip)) {
+          return false;
+        }
       }
       if (preferenceFilter !== 'all' && String(hub.preference(clip)) !== preferenceFilter) {
         return false;
       }
-      return matchesClipQuery(clip, hub.query);
+      return matchesClipQuery(clip, hub.query, organizer.author(clip.id));
     });
     return sortClips(matched, sortBy);
   });
 
-  const currentSortLabel = $derived(SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最新收藏');
+  const currentSortLabel = $derived(SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最新入库');
+  const currentSourceTitle = $derived(activeSource === 'all' ? '来源筛选' : getSourceLabel(activeSource));
+  const currentPlatformLabel = $derived(
+    platformFilter === 'liked' ? '平台点赞' : platformFilter === 'saved' ? '平台收藏' : '平台记录',
+  );
+  const currentPreferenceLabel = $derived(
+    preferenceFilter === '1'
+      ? '喜欢'
+      : preferenceFilter === '2'
+        ? '特别喜欢'
+        : preferenceFilter === '0'
+          ? '未标记'
+          : '喜好',
+  );
 
   const visibleClips = $derived(filteredClips.slice(0, visibleCount));
   const hasMore = $derived(visibleCount < filteredClips.length);
@@ -85,22 +128,29 @@
   const selectedClips = $derived(filteredClips.filter((clip) => selectedIds.has(clip.id)));
   const selectedCount = $derived(selectedClips.length);
   const allFilteredSelected = $derived(filteredClips.length > 0 && selectedCount === filteredClips.length);
-  const hasActiveFilters = $derived(activeSource !== 'all' || preferenceFilter !== 'all' || Boolean(hub.query.trim()));
+  const hasActiveFilters = $derived(
+    activeSource !== 'all' ||
+      (showPlatformFilter && platformFilter !== 'all') ||
+      preferenceFilter !== 'all' ||
+      Boolean(hub.query.trim()),
+  );
 
   $effect(() => {
     void activeSource;
+    void platformFilter;
     void preferenceFilter;
     void hub.query;
     void sortBy;
     void viewMode;
-    visibleCount = BATCH_SIZE;
+    void batchSize;
+    visibleCount = batchSize;
   });
 
   function loadMore() {
     if (visibleCount >= filteredClips.length) {
       return;
     }
-    visibleCount = Math.min(filteredClips.length, visibleCount + BATCH_SIZE);
+    visibleCount = Math.min(filteredClips.length, visibleCount + batchSize);
   }
 
   $effect(() => {
@@ -120,7 +170,25 @@
     return () => observer.disconnect();
   });
 
+  function toggleDropdownMenu(kind: FilterDropdownKind, event: MouseEvent) {
+    event.stopPropagation();
+    if (openDropdown === kind) {
+      openDropdown = null;
+      return;
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const menuWidth = 160;
+    const maxLeft = typeof window !== 'undefined' ? Math.max(8, window.innerWidth - menuWidth - 10) : rect.left;
+    const preferredLeft = kind === 'sort' ? rect.right - menuWidth : rect.left;
+    dropdownPosition = {
+      left: Math.max(8, Math.min(preferredLeft, maxLeft)),
+      top: rect.bottom + 6,
+    };
+    openDropdown = kind;
+  }
+
   function selectSource(source: SourceFilter) {
+    openDropdown = null;
     void hub.navigate('library', source);
   }
 
@@ -169,8 +237,16 @@
     }
   }
 
+  function openOrganizerBatch(action: 'author' | 'remove' | 'album') {
+    if (selectedClips.length === 0) {
+      return;
+    }
+    organizer.open(selectedClips, action);
+  }
+
   function resetAllFilters() {
     preferenceFilter = 'all';
+    platformFilter = 'all';
     hub.query = '';
     if (activeSource !== 'all') {
       void hub.navigate('library', 'all');
@@ -180,11 +256,14 @@
 
 <svelte:window
   onclick={() => {
-    sortMenuOpen = false;
+    openDropdown = null;
+  }}
+  onscroll={() => {
+    openDropdown = null;
   }}
   onkeydown={(event) => {
     if (event.key === 'Escape') {
-      sortMenuOpen = false;
+      openDropdown = null;
     }
   }}
 />
@@ -194,226 +273,160 @@
 {:else if hub.view === 'author'}
   <LibraryAuthorPanel {hub} />
 {:else}
-  <section class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-6 lg:px-8">
-    <div class="flex items-center justify-between gap-3">
-      <h1 class="text-xl font-bold tracking-tight text-white sm:text-3xl">视频库</h1>
+  <section class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3 px-2.5 py-2.5 sm:gap-4 sm:px-6 sm:py-4 lg:px-8">
+    <div class="flex min-w-0 items-center gap-1.5 scrollbar-hidden flex-nowrap overflow-x-auto py-0.5 sm:gap-2">
+      <button
+        type="button"
+        title={currentSourceTitle}
+        aria-label={currentSourceTitle}
+        aria-expanded={openDropdown === 'source'}
+        aria-haspopup="listbox"
+        onclick={(event) => toggleDropdownMenu('source', event)}
+        class={[
+          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+          activeSource !== 'all'
+            ? 'border-white bg-white font-semibold text-black'
+            : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+        ]}
+      >
+        {#if activeSource !== 'all'}
+          <LibrarySourceIcon source={activeSource} active class="size-3.5 sm:size-4" />
+        {:else}
+          <span>来源</span>
+        {/if}
+        <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
+      </button>
 
-      {#if isBatchMode}
+      {#if showPlatformFilter}
         <button
           type="button"
-          onclick={exitBatchMode}
-          class="rounded-full border border-[#8ce9c7]/50 bg-[#8ce9c7]/16 px-3.5 py-1 text-xs font-medium text-[#8ce9c7] transition hover:bg-[#8ce9c7]/24 sm:px-4 sm:py-1.5 sm:text-sm"
+          aria-expanded={openDropdown === 'platform'}
+          aria-haspopup="listbox"
+          onclick={(event) => toggleDropdownMenu('platform', event)}
+          class={[
+            'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+            platformFilter !== 'all'
+              ? 'border-white bg-white font-semibold text-black'
+              : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+          ]}
         >
-          完成
-        </button>
-      {:else}
-        <button
-          type="button"
-          onclick={enterBatchMode}
-          class="rounded-full px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/8 hover:text-white sm:px-3 sm:py-1.5 sm:text-sm"
-        >
-          管理
+          <span>{currentPlatformLabel}</span>
+          <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
         </button>
       {/if}
-    </div>
 
-    <div class="flex min-w-0 flex-col gap-2 sm:gap-3">
-      <div class="flex min-w-0 items-center gap-2 sm:gap-2.5">
-        <span class="hidden w-12 shrink-0 text-sm font-medium text-zinc-400 sm:inline">来源：</span>
-        <div
-          class="flex min-w-0 flex-1 scrollbar-hidden flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2 sm:overflow-visible"
-          role="group"
-          aria-label="来源筛选"
+      <button
+        type="button"
+        aria-expanded={openDropdown === 'preference'}
+        aria-haspopup="listbox"
+        onclick={(event) => toggleDropdownMenu('preference', event)}
+        class={[
+          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+          preferenceFilter !== 'all'
+            ? 'border-white bg-white font-semibold text-black'
+            : 'border-white/10 bg-[#141717] text-zinc-200 hover:border-white/25 hover:text-white',
+        ]}
+      >
+        {#if preferenceFilter === '1'}
+          <Icon icon={mdiHeart} size="0.85rem" class="text-rose-500" aria-hidden />
+        {:else if preferenceFilter === '2'}
+          <svg class="size-3.5 text-amber-500" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
+          </svg>
+        {/if}
+        <span>{currentPreferenceLabel}</span>
+        <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
+      </button>
+
+      <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <button
+          type="button"
+          aria-expanded={openDropdown === 'sort'}
+          aria-haspopup="listbox"
+          onclick={(event) => toggleDropdownMenu('sort', event)}
+          class="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[#141717] px-2.5 py-1 text-xs font-medium whitespace-nowrap text-zinc-200 transition hover:border-white/25 hover:text-white sm:px-3 sm:py-1.5 sm:text-sm"
         >
-          {#each sourceOptions as option (option.id)}
-            <button
-              type="button"
-              aria-pressed={activeSource === option.id}
-              onclick={() => selectSource(option.id)}
-              class={[
-                'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:gap-1.5 sm:px-4 sm:py-1.5 sm:text-sm',
-                activeSource === option.id
-                  ? 'border-[#8ce9c7] bg-[#8ce9c7] font-semibold text-[#091310]'
-                  : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:bg-[#1c2020] hover:text-white',
-              ]}
-            >
-              {#if option.id !== 'all'}
-                <LibrarySourceIcon source={option.id} active={activeSource === option.id} class="size-3.5 sm:size-4" />
-              {/if}
-              <span>{option.label}</span>
-            </button>
-          {/each}
-        </div>
-      </div>
+          <span>{currentSortLabel}</span>
+          <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
+        </button>
 
-      <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <div class="flex min-w-0 items-center gap-2 sm:gap-2.5">
-          <span class="hidden w-12 shrink-0 text-sm font-medium text-zinc-400 sm:inline">喜好：</span>
-          <div
-            class="flex min-w-0 flex-1 scrollbar-hidden flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2 sm:overflow-visible"
-            role="group"
-            aria-label="喜好筛选"
+        <button
+          type="button"
+          onclick={isBatchMode ? exitBatchMode : enterBatchMode}
+          class={[
+            'shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+            isBatchMode
+              ? 'border-white bg-white font-semibold text-black'
+              : 'border-white/10 bg-[#141717] text-zinc-300 hover:border-white/25 hover:text-white',
+          ]}
+        >
+          {isBatchMode ? '完成' : '管理'}
+        </button>
+
+        <button
+          type="button"
+          title="回收站"
+          aria-label="回收站"
+          onclick={() => void hub.navigate('trash')}
+          class="flex size-7.5 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#141717] text-zinc-300 transition hover:border-white/25 hover:text-white sm:size-8"
+        >
+          <svg class="size-3.5 sm:size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+          </svg>
+        </button>
+
+        <div class="flex shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-[#141717] p-0.5">
+          <button
+            type="button"
+            title="网格视图"
+            aria-label="网格视图"
+            aria-pressed={viewMode === 'grid'}
+            onclick={() => (viewMode = 'grid')}
+            class={[
+              'flex size-7 items-center justify-center rounded-full transition sm:size-7.5',
+              viewMode === 'grid' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white',
+            ]}
           >
-            <button
-              type="button"
-              aria-pressed={preferenceFilter === 'all'}
-              onclick={() => (preferenceFilter = 'all')}
-              class={[
-                'shrink-0 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-4 sm:py-1.5 sm:text-sm',
-                preferenceFilter === 'all'
-                  ? 'border-[#8ce9c7] bg-[#8ce9c7] font-semibold text-[#091310]'
-                  : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:bg-[#1c2020] hover:text-white',
-              ]}
+            <svg class="size-3.5 sm:size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="3" y="3" width="8" height="8" rx="2" />
+              <rect x="13" y="3" width="8" height="8" rx="2" />
+              <rect x="3" y="13" width="8" height="8" rx="2" />
+              <rect x="13" y="13" width="8" height="8" rx="2" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            title="列表视图"
+            aria-label="列表视图"
+            aria-pressed={viewMode === 'list'}
+            onclick={() => (viewMode = 'list')}
+            class={[
+              'flex size-7 items-center justify-center rounded-full transition sm:size-7.5',
+              viewMode === 'list' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white',
+            ]}
+          >
+            <svg
+              class="size-3.5 sm:size-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
             >
-              全部
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={preferenceFilter === '1'}
-              onclick={() => (preferenceFilter = preferenceFilter === '1' ? 'all' : '1')}
-              class={[
-                'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition sm:gap-1.5 sm:px-4 sm:py-1.5 sm:text-sm',
-                preferenceFilter === '1'
-                  ? 'border-rose-500/65 bg-rose-500/16 text-rose-200'
-                  : 'border-white/10 bg-[#141717] text-zinc-200 hover:border-white/25 hover:bg-[#1c2020] hover:text-white',
-              ]}
-            >
-              <Icon icon={mdiHeart} size="0.9rem" class="text-rose-500" aria-hidden />
-              <span>喜欢</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={preferenceFilter === '2'}
-              onclick={() => (preferenceFilter = preferenceFilter === '2' ? 'all' : '2')}
-              class={[
-                'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition sm:gap-1.5 sm:px-4 sm:py-1.5 sm:text-sm',
-                preferenceFilter === '2'
-                  ? 'border-amber-400/65 bg-amber-400/14 text-amber-200'
-                  : 'border-white/10 bg-[#141717] text-zinc-200 hover:border-white/25 hover:bg-[#1c2020] hover:text-white',
-              ]}
-            >
-              <svg class="size-3.5 text-amber-400 sm:size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
-              </svg>
-              <span>特别喜欢</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={preferenceFilter === '0'}
-              onclick={() => (preferenceFilter = preferenceFilter === '0' ? 'all' : '0')}
-              class={[
-                'shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition sm:px-4 sm:py-1.5 sm:text-sm',
-                preferenceFilter === '0'
-                  ? 'border-white/40 bg-white/14 text-white'
-                  : 'border-white/10 bg-[#141717] text-zinc-200 hover:border-white/25 hover:bg-[#1c2020] hover:text-white',
-              ]}
-            >
-              未标记
-            </button>
-          </div>
-        </div>
-
-        <div class="flex shrink-0 items-center justify-end gap-2 sm:ml-auto sm:gap-3">
-          <div class="relative">
-            <button
-              type="button"
-              aria-expanded={sortMenuOpen}
-              aria-haspopup="listbox"
-              onclick={(event) => {
-                event.stopPropagation();
-                sortMenuOpen = !sortMenuOpen;
-              }}
-              class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/8 hover:text-white sm:text-sm"
-            >
-              <span>{currentSortLabel}</span>
-              <Icon
-                icon={mdiChevronDown}
-                size="1rem"
-                class={sortMenuOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
-                aria-hidden
-              />
-            </button>
-
-            {#if sortMenuOpen}
-              <div
-                role="listbox"
-                aria-label="视频排序方式"
-                class="absolute right-0 z-30 mt-2 w-36 overflow-hidden rounded-2xl border border-white/12 bg-[#161919] p-1.5 shadow-2xl"
-              >
-                {#each SORT_OPTIONS as option (option.id)}
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={sortBy === option.id}
-                    onclick={(event) => {
-                      event.stopPropagation();
-                      sortBy = option.id;
-                      sortMenuOpen = false;
-                    }}
-                    class={[
-                      'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
-                      sortBy === option.id ? 'bg-[#8ce9c7]/18 text-[#8ce9c7]' : 'text-zinc-200 hover:bg-white/8',
-                    ]}
-                  >
-                    <span>{option.label}</span>
-                    {#if sortBy === option.id}
-                      <Icon icon={mdiCheck} size="0.9rem" class="text-[#8ce9c7]" aria-hidden />
-                    {/if}
-                  </button>
-                {/each}
-              </div>
-            {/if}
-          </div>
-
-          <div class="h-4 w-px bg-white/15" aria-hidden="true"></div>
-
-          <div class="flex items-center gap-1 rounded-xl bg-[#141717] p-1">
-            <button
-              type="button"
-              aria-label="网格视图"
-              aria-pressed={viewMode === 'grid'}
-              onclick={() => (viewMode = 'grid')}
-              class={[
-                'flex size-8 items-center justify-center rounded-lg transition',
-                viewMode === 'grid' ? 'bg-[#8ce9c7] text-[#091310]' : 'text-zinc-400 hover:text-white',
-              ]}
-            >
-              <svg class="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <rect x="3" y="3" width="8" height="8" rx="2" />
-                <rect x="13" y="3" width="8" height="8" rx="2" />
-                <rect x="3" y="13" width="8" height="8" rx="2" />
-                <rect x="13" y="13" width="8" height="8" rx="2" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              aria-label="列表视图"
-              aria-pressed={viewMode === 'list'}
-              onclick={() => (viewMode = 'list')}
-              class={[
-                'flex size-8 items-center justify-center rounded-lg transition',
-                viewMode === 'list' ? 'bg-[#8ce9c7] text-[#091310]' : 'text-zinc-400 hover:text-white',
-              ]}
-            >
-              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
-              </svg>
-            </button>
-          </div>
+              <path stroke-linecap="round" d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+            </svg>
+          </button>
         </div>
       </div>
     </div>
 
     {#if hub.query.trim()}
       <div
-        class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#8ce9c7]/25 bg-[#111715] px-4 py-2.5 text-xs text-zinc-300 sm:text-sm"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-zinc-900/90 px-4 py-2 text-xs text-zinc-300 sm:text-sm"
       >
         <span>
-          搜索：<strong class="font-medium text-[#8ce9c7]">「{hub.query}」</strong> · 共 {filteredClips.length} 条匹配
+          搜索：<strong class="font-medium text-white">「{hub.query}」</strong> · 共 {filteredClips.length} 条匹配
         </span>
         <button
           type="button"
@@ -427,43 +440,70 @@
 
     {#if isBatchMode}
       <div
-        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#8ce9c7]/30 bg-[#111715] px-4 py-3"
+        class="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/15 bg-zinc-900/90 px-3.5 py-2.5 sm:px-4 sm:py-3"
       >
-        <div class="flex flex-wrap items-center gap-2.5">
-          <span class="text-xs font-semibold text-[#8ce9c7] tabular-nums sm:text-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-white tabular-nums sm:text-sm">
             已选 {selectedCount} / {filteredClips.length} 项
           </span>
           <button
             type="button"
             disabled={filteredClips.length === 0 || isApplyingBatch}
             onclick={toggleSelectAllFiltered}
-            class="rounded-full border border-white/12 bg-white/6 px-3 py-1 text-xs font-medium text-zinc-200 transition hover:bg-white/12 disabled:opacity-40"
+            class="rounded-full border border-white/12 bg-white/8 px-3 py-1 text-xs font-medium text-zinc-200 transition hover:bg-white/15 disabled:opacity-40"
           >
             {allFilteredSelected ? '取消全选' : '全选当前'}
           </button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            disabled={selectedCount === 0 || isApplyingBatch}
+            onclick={() => openOrganizerBatch('author')}
+            class="rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            设置作者
+          </button>
+
+          <button
+            type="button"
+            disabled={selectedCount === 0 || isApplyingBatch}
+            onclick={() => openOrganizerBatch('album')}
+            class="rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            加入合集
+          </button>
+
+          <button
+            type="button"
+            disabled={selectedCount === 0 || isApplyingBatch}
+            onclick={() => openOrganizerBatch('remove')}
+            class="rounded-full border border-rose-500/45 bg-rose-500/14 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/24 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            移除
+          </button>
+
           <button
             type="button"
             disabled={selectedCount === 0 || isApplyingBatch}
             onclick={() => void applyBatchPreference(1)}
-            class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/45 bg-rose-500/14 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/24 disabled:cursor-not-allowed disabled:opacity-40"
+            class="inline-flex items-center gap-1 rounded-full border border-rose-500/45 bg-rose-500/14 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/24 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Icon icon={mdiHeart} size="0.9rem" class="text-rose-400" aria-hidden />
-            <span>设为喜欢</span>
+            <Icon icon={mdiHeart} size="0.85rem" class="text-rose-400" aria-hidden />
+            <span>喜欢</span>
           </button>
 
           <button
             type="button"
             disabled={selectedCount === 0 || isApplyingBatch}
             onclick={() => void applyBatchPreference(2)}
-            class="inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-400/14 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/24 disabled:cursor-not-allowed disabled:opacity-40"
+            class="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-400/14 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/24 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <svg class="size-3.5 text-amber-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
             </svg>
-            <span>设为特别喜欢</span>
+            <span>特别喜欢</span>
           </button>
 
           <button
@@ -479,8 +519,14 @@
     {/if}
 
     {#if hub.loading && hub.clips.length === 0}
-      <div class="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-        {#each [0, 1, 2, 3, 4, 5, 6, 7] as skeletonId (skeletonId)}
+      <div
+        class="hub-dynamic-grid grid gap-2.5 sm:gap-4"
+        style:--grid-cols-mobile={gridVars.mobile}
+        style:--grid-cols-sm={gridVars.sm}
+        style:--grid-cols-lg={gridVars.lg}
+        style:--grid-cols-xl={gridVars.xl}
+      >
+        {#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as skeletonId (skeletonId)}
           <div class="flex flex-col gap-2">
             <div class="aspect-video w-full animate-pulse rounded-xl bg-[#161919] sm:rounded-2xl"></div>
             <div class="flex items-center gap-2">
@@ -507,7 +553,7 @@
         <button
           type="button"
           onclick={() => void hub.load()}
-          class="inline-flex items-center gap-1.5 rounded-full bg-[#8ce9c7] px-4 py-2 text-xs font-semibold text-[#091310] transition hover:bg-[#a3f0d4]"
+          class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
         >
           <Icon icon={mdiRefresh} size="1rem" aria-hidden />
           <span>重试</span>
@@ -523,21 +569,27 @@
         <div class="space-y-1">
           <h2 class="text-base font-semibold text-white">暂无符合条件的视频</h2>
           <p class="text-sm text-zinc-400">
-            {hasActiveFilters ? '尝试切换来源、喜好分级或清除搜索词。' : '当前视频库中还没有可展示的视频。'}
+            {hasActiveFilters ? '尝试切换筛选条件或清除搜索词。' : '当前视频库中还没有可展示的视频。'}
           </p>
         </div>
         {#if hasActiveFilters}
           <button
             type="button"
             onclick={resetAllFilters}
-            class="rounded-full bg-[#8ce9c7] px-4 py-2 text-xs font-semibold text-[#091310] transition hover:bg-[#a3f0d4]"
+            class="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
           >
             重置全部筛选
           </button>
         {/if}
       </div>
     {:else if viewMode === 'grid'}
-      <div class="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+      <div
+        class="hub-dynamic-grid grid gap-2.5 sm:gap-4"
+        style:--grid-cols-mobile={gridVars.mobile}
+        style:--grid-cols-sm={gridVars.sm}
+        style:--grid-cols-lg={gridVars.lg}
+        style:--grid-cols-xl={gridVars.xl}
+      >
         {#each visibleClips as clip (clip.id)}
           {#if isBatchMode}
             <div class="relative rounded-2xl">
@@ -548,9 +600,9 @@
                 aria-pressed={selectedIds.has(clip.id)}
                 onclick={() => toggleClipSelection(clip.id)}
                 class={[
-                  'absolute inset-0 z-20 flex items-start justify-start rounded-2xl p-2 transition focus-visible:ring-2 focus-visible:ring-[#8ce9c7] focus-visible:outline-none sm:p-3',
+                  'absolute inset-0 z-20 flex items-start justify-start rounded-2xl p-2 transition focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:p-3',
                   selectedIds.has(clip.id)
-                    ? 'bg-[#8ce9c7]/10 ring-2 ring-[#8ce9c7]'
+                    ? 'bg-white/12 ring-2 ring-white'
                     : 'bg-black/25 ring-1 ring-white/15 hover:bg-black/10 hover:ring-white/35',
                 ]}
               >
@@ -558,7 +610,7 @@
                   class={[
                     'flex size-6 items-center justify-center rounded-full border transition',
                     selectedIds.has(clip.id)
-                      ? 'border-[#8ce9c7] bg-[#8ce9c7] text-[#091310] shadow-md'
+                      ? 'border-white bg-white text-black shadow-md'
                       : 'border-white/55 bg-black/60 text-transparent',
                   ]}
                 >
@@ -587,11 +639,11 @@
     {/if}
 
     {#if hasMore && filteredClips.length > 0}
-      <div bind:this={loadMoreSentinel} class="flex flex-col items-center justify-center gap-2 pt-4 pb-2">
+      <div bind:this={loadMoreSentinel} class="flex flex-col items-center justify-center gap-2 pt-3 pb-2">
         <button
           type="button"
           onclick={loadMore}
-          class="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#141717] px-5 py-2 text-xs font-medium text-zinc-200 transition hover:border-[#8ce9c7]/50 hover:bg-[#1c2020] hover:text-white sm:text-sm"
+          class="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#141717] px-5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/35 hover:bg-[#1c2020] hover:text-white sm:text-sm"
         >
           <span>加载更多</span>
           <span class="text-zinc-400 tabular-nums">({visibleClips.length} / {filteredClips.length})</span>
@@ -600,3 +652,131 @@
     {/if}
   </section>
 {/if}
+
+{#if openDropdown}
+  <div
+    role="listbox"
+    aria-label="筛选菜单"
+    style:left={`${dropdownPosition.left}px`}
+    style:top={`${dropdownPosition.top}px`}
+    class="fixed z-40 w-40 overflow-hidden rounded-2xl border border-white/12 bg-[#161919]/98 p-1.5 shadow-2xl backdrop-blur-xl"
+  >
+    {#if openDropdown === 'source'}
+      {#each sourceOptions as option (option.id)}
+        <button
+          type="button"
+          role="option"
+          aria-selected={activeSource === option.id}
+          onclick={(event) => {
+            event.stopPropagation();
+            selectSource(option.id);
+          }}
+          class={[
+            'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
+            activeSource === option.id ? 'bg-white text-black font-semibold' : 'text-zinc-200 hover:bg-white/8',
+          ]}
+        >
+          <span class="flex items-center gap-2">
+            {#if option.id !== 'all'}
+              <LibrarySourceIcon source={option.id} active={activeSource === option.id} class="size-3.5" />
+            {/if}
+            <span>{option.label}</span>
+          </span>
+          {#if activeSource === option.id}
+            <Icon icon={mdiCheck} size="0.85rem" class="text-black" aria-hidden />
+          {/if}
+        </button>
+      {/each}
+    {:else if openDropdown === 'platform'}
+      {#each [{ id: 'all', label: '全部记录' }, { id: 'liked', label: '平台点赞' }, { id: 'saved', label: '平台收藏' }] as option (option.id)}
+        <button
+          type="button"
+          role="option"
+          aria-selected={platformFilter === option.id}
+          onclick={(event) => {
+            event.stopPropagation();
+            platformFilter = option.id as PlatformRecordFilter;
+            openDropdown = null;
+          }}
+          class={[
+            'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
+            platformFilter === option.id ? 'bg-white text-black font-semibold' : 'text-zinc-200 hover:bg-white/8',
+          ]}
+        >
+          <span>{option.label}</span>
+          {#if platformFilter === option.id}
+            <Icon icon={mdiCheck} size="0.85rem" class="text-black" aria-hidden />
+          {/if}
+        </button>
+      {/each}
+    {:else if openDropdown === 'preference'}
+      {#each [{ id: 'all', label: '全部喜好' }, { id: '1', label: '喜欢' }, { id: '2', label: '特别喜欢' }, { id: '0', label: '未标记' }] as option (option.id)}
+        <button
+          type="button"
+          role="option"
+          aria-selected={preferenceFilter === option.id}
+          onclick={(event) => {
+            event.stopPropagation();
+            preferenceFilter = option.id as PreferenceFilter;
+            openDropdown = null;
+          }}
+          class={[
+            'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
+            preferenceFilter === option.id ? 'bg-white text-black font-semibold' : 'text-zinc-200 hover:bg-white/8',
+          ]}
+        >
+          <span>{option.label}</span>
+          {#if preferenceFilter === option.id}
+            <Icon icon={mdiCheck} size="0.85rem" class="text-black" aria-hidden />
+          {/if}
+        </button>
+      {/each}
+    {:else if openDropdown === 'sort'}
+      {#each SORT_OPTIONS as option (option.id)}
+        <button
+          type="button"
+          role="option"
+          aria-selected={sortBy === option.id}
+          onclick={(event) => {
+            event.stopPropagation();
+            sortBy = option.id;
+            openDropdown = null;
+          }}
+          class={[
+            'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
+            sortBy === option.id ? 'bg-white text-black font-semibold' : 'text-zinc-200 hover:bg-white/8',
+          ]}
+        >
+          <span>{option.label}</span>
+          {#if sortBy === option.id}
+            <Icon icon={mdiCheck} size="0.85rem" class="text-black" aria-hidden />
+          {/if}
+        </button>
+      {/each}
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .hub-dynamic-grid {
+    grid-template-columns: repeat(var(--grid-cols-mobile, 2), minmax(0, 1fr));
+  }
+
+  @media (min-width: 640px) {
+    .hub-dynamic-grid {
+      grid-template-columns: repeat(var(--grid-cols-sm, 3), minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .hub-dynamic-grid {
+      grid-template-columns: repeat(var(--grid-cols-lg, 4), minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .hub-dynamic-grid {
+      grid-template-columns: repeat(var(--grid-cols-xl, 6), minmax(0, 1fr));
+    }
+  }
+</style>

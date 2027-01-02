@@ -4,8 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   collectDouyinVideos,
   extractDouyinId,
+  extractDouyinIdFromMeta,
   filterVideoHubItems,
   formatDuration,
+  getAssetSlides,
+  getAssetSoundtrack,
   getFilterLabel,
   getNextIndex,
   getOriginalVideoUrl,
@@ -13,11 +16,16 @@ import {
   getPrevIndex,
   getResumeTimeFromHistory,
   getVideoHistoryStorageKey,
+  getVideoLikesStorageKey,
+  isCinemaVideoHubAsset,
+  isSlideshowAsset,
   parseDouyinDescription,
   readVideoHistory,
+  readVideoLikes,
   releaseVideoElement,
   wrapIndex,
   writeVideoHistoryEntry,
+  writeVideoLikes,
 } from './videohub.ts';
 
 describe('videohub utilities', () => {
@@ -221,5 +229,182 @@ describe('videohub utilities', () => {
     localStorage.setItem(getVideoHistoryStorageKey('user-bad'), 'not-json');
     expect(readVideoHistory('user-bad')).toEqual({});
     localStorage.clear();
+  });
+
+  it('persists local likes under videohub:likes:<userId> independently from import flags and merges asset.videohub', () => {
+    localStorage.clear();
+    expect(getVideoLikesStorageKey('user-1')).toBe('videohub:likes:user-1');
+
+    const written = writeVideoLikes('user-1', ['asset-b', 'asset-a', 'asset-b']);
+    expect([...written]).toEqual(['asset-b', 'asset-a']);
+    expect([...readVideoLikes('user-1')]).toEqual(['asset-b', 'asset-a']);
+
+    const assetFromMeta = factory.asset({
+      id: 'asset-meta',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/custom/folder/other.mp4',
+      isFavorite: false,
+      exifInfo: { description: '@元数据作者\n标题' },
+    }) as ReturnType<typeof factory.asset> & { videohub?: Record<string, unknown> };
+    assetFromMeta.videohub = {
+      liked: true,
+      bookmarked: true,
+      path: '/videohub/douyin/liked/7321098765432109555.mp4',
+      likes: 120,
+      collects: 45,
+      published: '2026-02-01T00:00:00.000Z',
+      link: 'https://www.douyin.com/video/7321098765432109555',
+      hasCover: true,
+      width: 1080,
+      height: 1920,
+      caption: '原始文案内容',
+      kind: 'douyin',
+    };
+
+    const assetRealOriginalWithRelativeMetaPath = factory.asset({
+      id: 'asset-real-video',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/douyin/liked/7725648708775300379.mp4',
+      isFavorite: false,
+      exifInfo: { description: '@真实作者\n普通视频' },
+    }) as ReturnType<typeof factory.asset> & { videohub?: Record<string, unknown> };
+    assetRealOriginalWithRelativeMetaPath.videohub = {
+      liked: true,
+      bookmarked: false,
+      path: 'douyin/douyin/data/点赞/视频/7725648708775300379.mp4',
+      likes: 99,
+      collects: 10,
+      published: '2026-03-01T00:00:00.000Z',
+      link: 'https://www.douyin.com/video/7725648708775300379',
+      hasCover: true,
+      width: 1080,
+      height: 1920,
+      caption: '普通视频文案',
+      kind: 'video',
+    };
+
+    const assetRelativeMetaFallback = factory.asset({
+      id: 'asset-meta-relative',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/imports/raw.mp4',
+      isFavorite: false,
+    }) as ReturnType<typeof factory.asset> & { videohub?: Record<string, unknown> };
+    assetRelativeMetaFallback.videohub = {
+      path: 'douyin/douyin/data/点赞/视频/7725648708775300380.mp4',
+    };
+
+    const assetNonDouyinMeta = factory.asset({
+      id: 'asset-bili',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/photos/7725648708775300381.mp4',
+      isFavorite: false,
+    }) as ReturnType<typeof factory.asset> & { videohub?: Record<string, unknown> };
+    assetNonDouyinMeta.videohub = {
+      path: 'bilibili/up/7725648708775300381.mp4',
+      kind: 'bilibili',
+    };
+
+    const assetPlain = factory.asset({
+      id: 'asset-b',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/douyin/bookmarked/7321098765432109556.mp4',
+      isFavorite: false,
+    });
+
+    expect(extractDouyinIdFromMeta(assetNonDouyinMeta.videohub)).toBeNull();
+    expect(extractDouyinIdFromMeta(assetRelativeMetaFallback.videohub)).toBe('7725648708775300380');
+
+    const items = collectDouyinVideos(
+      [assetFromMeta, assetRealOriginalWithRelativeMetaPath, assetRelativeMetaFallback, assetNonDouyinMeta, assetPlain],
+      'user-1',
+    );
+    expect(items).toHaveLength(4);
+    expect(items[0].inLiked).toBe(true);
+    expect(items[0].inBookmarked).toBe(true);
+    expect(items[0].isFavorite).toBe(false);
+    expect(items[1].douyinId).toBe('7725648708775300379');
+    expect(items[2].douyinId).toBe('7725648708775300380');
+
+    const likedFilter = filterVideoHubItems(items, 'liked', '', new Set(['asset-b']));
+    expect(likedFilter.map((entry) => entry.asset.id)).toEqual(['asset-meta', 'asset-real-video', 'asset-b']);
+    expect(filterVideoHubItems(items, 'favorites', '', new Set(['asset-b']))).toEqual([]);
+
+    localStorage.clear();
+  });
+
+  it('supports slideshow posts under /videohub/douyin/slideshow/ and respects empty published date', () => {
+    const slideshowAsset = factory.asset({
+      id: 'slide-post-1',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/douyin/slideshow/7445566778899001122.mp4',
+      fileCreatedAt: '2026-04-01T00:00:00.000Z',
+    }) as ReturnType<typeof factory.asset> & { videohub?: Record<string, unknown> };
+    slideshowAsset.videohub = {
+      kind: 'slideshow',
+      published: '',
+      soundtrack: '/api/assets/audio-1/original',
+      slides: [
+        { image: '/api/assets/img-1/original', video: '/api/assets/vid-1/original' },
+        { image: '/api/assets/img-2/original' },
+      ],
+    };
+
+    expect(extractDouyinId(slideshowAsset.originalPath)).toBe('7445566778899001122');
+    expect(isSlideshowAsset(slideshowAsset)).toBe(true);
+    expect(getAssetSlides(slideshowAsset)).toEqual([
+      { image: '/api/assets/img-1/original', video: '/api/assets/vid-1/original' },
+      { image: '/api/assets/img-2/original' },
+    ]);
+    expect(getAssetSoundtrack(slideshowAsset)).toBe('/api/assets/audio-1/original');
+
+    const items = collectDouyinVideos([slideshowAsset], 'user-1');
+    expect(items).toHaveLength(1);
+    expect(items[0].publishedAt).toBe('');
+  });
+
+  it('excludes movie and series assets in isCinemaVideoHubAsset and collectDouyinVideos', () => {
+    const movieAsset = factory.asset({
+      id: 'movie-1',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/douyin/liked/7445566778899001123.mp4',
+    }) as ReturnType<typeof factory.asset> & { videohub?: Record<string, unknown> };
+    movieAsset.videohub = { kind: 'movie' };
+
+    const seriesAsset = factory.asset({
+      id: 'series-1',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/series/7445566778899001124.mp4',
+    }) as ReturnType<typeof factory.asset> & { videohub?: Record<string, unknown> };
+    seriesAsset.videohub = { kind: 'series' };
+
+    const pathMovieAsset = factory.asset({
+      id: 'movie-path-1',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/movies/7445566778899001125.mp4',
+    });
+
+    const regularAsset = factory.asset({
+      id: 'douyin-1',
+      ownerId: 'user-1',
+      type: AssetTypeEnum.Video,
+      originalPath: '/videohub/douyin/liked/7445566778899001126.mp4',
+    });
+
+    expect(isCinemaVideoHubAsset(movieAsset)).toBe(true);
+    expect(isCinemaVideoHubAsset(seriesAsset)).toBe(true);
+    expect(isCinemaVideoHubAsset(pathMovieAsset)).toBe(true);
+    expect(isCinemaVideoHubAsset(regularAsset)).toBe(false);
+
+    const items = collectDouyinVideos([movieAsset, seriesAsset, pathMovieAsset, regularAsset], 'user-1');
+    expect(items.map((item) => item.asset.id)).toEqual(['douyin-1']);
   });
 });

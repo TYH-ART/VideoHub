@@ -171,7 +171,7 @@ async function assertNoHorizontalOverflow(page, phase) {
 }
 
 async function assertBrandLoaded(page, phase) {
-  await page.locator('header').filter({ hasText: 'VideoHub' }).first().waitFor({ state: 'visible', timeout: 15_000 });
+  await page.locator('header [data-hub-mark] img').first().waitFor({ state: 'visible', timeout: 15_000 });
   const title = await page.title();
   if (!title.includes('VideoHub') || title.includes('Immich')) {
     throw new Error(`Unexpected document title during ${phase}: "${title}".`);
@@ -245,8 +245,8 @@ async function navigateHubSection(page, targetView, viewport) {
   }
 
   if (targetView === 'library') {
-    await page.locator('h1', { hasText: '视频库' }).waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('[role="group"][aria-label="喜好筛选"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('main button[aria-haspopup="listbox"]', { hasText: '来源' }).first().waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('main button[aria-haspopup="listbox"]', { hasText: '喜好' }).first().waitFor({ state: 'visible', timeout: 10_000 });
   } else if (targetView === 'history') {
     await page.locator('h1', { hasText: '观看历史' }).waitFor({ state: 'visible', timeout: 10_000 });
   } else {
@@ -275,7 +275,13 @@ async function readOverlayVideoState(page) {
 }
 
 async function verifyHomePlaybackAndReturn(page, shotsDir) {
-  const playButton = page.locator('article.clip-card button.clip-thumb').first();
+  const videoCardButton = page
+    .locator('article.clip-card')
+    .filter({ hasNot: page.locator('[title^="图文"]') })
+    .locator('button.clip-thumb')
+    .first();
+  const fallbackButton = page.locator('article.clip-card button.clip-thumb').first();
+  const playButton = (await videoCardButton.count()) > 0 ? videoCardButton : fallbackButton;
   await playButton.waitFor({ state: 'visible', timeout: 10_000 });
   await playButton.click();
 
@@ -284,20 +290,32 @@ async function verifyHomePlaybackAndReturn(page, shotsDir) {
 
   const playedClipTitle = (await overlay.locator('[data-testid="player-header-title"]').innerText().catch(() => '')).trim();
 
-  const videoReady = await waitForCondition(async () => {
-    const info = await readOverlayVideoState(page);
-    if (info && info.errorCode !== null) {
-      return { done: true, failed: true, info };
-    }
-    const ok = info && info.visible && Boolean(info.src) && info.readyState >= 2 && info.currentTime > 0.6;
-    return { done: Boolean(ok), failed: false, info };
-  }, 15_000);
+  const isSlideshow = (await overlay.locator('[data-testid="slideshow-stage"]').count()) > 0;
+  if (isSlideshow) {
+    await overlay.locator('[data-testid="slideshow-counter"]').waitFor({ state: 'visible', timeout: 8000 });
+    await overlay
+      .locator('[data-testid="slideshow-slide-image"], [data-testid="slideshow-slide-video"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 8000 });
+  } else {
+    const videoReady = await waitForCondition(async () => {
+      const info = await readOverlayVideoState(page);
+      if (info && info.errorCode !== null) {
+        return { done: true, failed: true, info };
+      }
+      const ok = info && info.visible && Boolean(info.src) && info.readyState >= 2 && info.currentTime > 0.6;
+      return { done: Boolean(ok), failed: false, info };
+    }, 15_000);
 
-  if (!videoReady?.done || videoReady.failed) {
-    throw new Error(
-      `Home player video did not advance past 0.6s cleanly (${JSON.stringify(videoReady?.info ?? null)}).`,
-    );
+    if (!videoReady?.done || videoReady.failed) {
+      throw new Error(
+        `Home player video did not advance past 0.6s cleanly (${JSON.stringify(videoReady?.info ?? null)}).`,
+      );
+    }
   }
+
+  await overlay.locator('[data-testid="player-clean-screen"]').waitFor({ state: 'visible', timeout: 5000 });
+  await overlay.locator('[data-testid="player-trash"]').waitFor({ state: 'visible', timeout: 5000 });
 
   await assertNoHorizontalOverflow(page, 'desktop-player');
   await page.screenshot({ path: path.join(shotsDir, 'desktop-player.png') });
@@ -312,14 +330,33 @@ async function verifyHomePlaybackAndReturn(page, shotsDir) {
   return playedClipTitle;
 }
 
-async function selectLibraryGroupOption(page, groupAriaLabel, optionText) {
-  const button = page
-    .locator(`[role="group"][aria-label="${groupAriaLabel}"]`)
-    .getByRole('button', { name: optionText, exact: true })
-    .first();
-  await button.waitFor({ state: 'visible', timeout: 5000 });
-  await button.click();
-  return button;
+function getLibraryDropdownTrigger(page, triggerPattern) {
+  const triggers = page.locator('main button[aria-haspopup="listbox"]');
+  if (typeof triggerPattern === 'string') {
+    return triggers
+      .filter({ hasText: triggerPattern })
+      .or(page.locator(`main button[aria-haspopup="listbox"][aria-label="${triggerPattern}"]`))
+      .or(page.locator(`main button[aria-haspopup="listbox"][title="${triggerPattern}"]`))
+      .first();
+  }
+  return triggers.filter({ hasText: triggerPattern }).first();
+}
+
+async function selectLibraryDropdownOption(page, triggerPattern, optionText, expectedTriggerText) {
+  const trigger = getLibraryDropdownTrigger(page, triggerPattern);
+  await trigger.waitFor({ state: 'visible', timeout: 5000 });
+  await trigger.click();
+
+  const listbox = page.locator('[role="listbox"][aria-label="筛选菜单"]');
+  await listbox.waitFor({ state: 'visible', timeout: 5000 });
+  const option = listbox.getByRole('option', { name: optionText, exact: true }).first();
+  await option.waitFor({ state: 'visible', timeout: 5000 });
+  await option.click();
+  await listbox.waitFor({ state: 'detached', timeout: 5000 });
+
+  const expectedTrigger = getLibraryDropdownTrigger(page, expectedTriggerText);
+  await expectedTrigger.waitFor({ state: 'visible', timeout: 5000 });
+  return expectedTrigger;
 }
 
 async function verifyLibraryAndPreferenceFilters(page, shotsDir) {
@@ -335,42 +372,40 @@ async function verifyLibraryAndPreferenceFilters(page, shotsDir) {
     throw new Error(`Expected at least 10 sample clips in 视频库, found ${initialCards?.count ?? 0}.`);
   }
 
+  await page.locator('main button[aria-haspopup="listbox"]', { hasText: '来源' }).first().waitFor({ state: 'visible' });
+  await page.locator('main button[aria-haspopup="listbox"]', { hasText: '喜好' }).first().waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: '网格视图', exact: true }).first().waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: '列表视图', exact: true }).first().waitFor({ state: 'visible' });
+
   const totalCount = initialCards.count;
   await assertNoHorizontalOverflow(page, 'desktop-library');
   await page.screenshot({ path: path.join(shotsDir, 'desktop-library.png') });
 
-  const likedBtn = await selectLibraryGroupOption(page, '喜好筛选', '喜欢');
-  await waitForCondition(async () => ({ done: (await likedBtn.getAttribute('aria-pressed')) === 'true' }), 3000);
+  await selectLibraryDropdownOption(page, /^(?:喜好|喜欢|特别喜欢|未标记)$/, '喜欢', '喜欢');
   const likedCount = await page.locator('article.clip-card').count();
   if (likedCount > totalCount) {
     throw new Error(`Preference filter 喜欢 returned more cards (${likedCount}) than total (${totalCount}).`);
   }
 
-  const superLikedBtn = await selectLibraryGroupOption(page, '喜好筛选', '特别喜欢');
-  await waitForCondition(
-    async () => ({ done: (await superLikedBtn.getAttribute('aria-pressed')) === 'true' }),
-    3000,
-  );
+  await selectLibraryDropdownOption(page, '喜欢', '特别喜欢', '特别喜欢');
   const superLikedCount = await page.locator('article.clip-card').count();
   if (superLikedCount > totalCount) {
     throw new Error(`Preference filter 特别喜欢 returned more cards (${superLikedCount}) than total (${totalCount}).`);
   }
 
-  const unmarkedBtn = await selectLibraryGroupOption(page, '喜好筛选', '未标记');
-  await waitForCondition(async () => ({ done: (await unmarkedBtn.getAttribute('aria-pressed')) === 'true' }), 3000);
+  await selectLibraryDropdownOption(page, '特别喜欢', '未标记', '未标记');
   const unmarkedCount = await page.locator('article.clip-card').count();
   if (unmarkedCount > totalCount) {
     throw new Error(`Preference filter 未标记 returned more cards (${unmarkedCount}) than total (${totalCount}).`);
   }
 
-  const allPrefBtn = await selectLibraryGroupOption(page, '喜好筛选', '全部');
+  await selectLibraryDropdownOption(page, '未标记', '全部喜好', '喜好');
   const restored = await waitForCondition(async () => {
-    const pressed = await allPrefBtn.getAttribute('aria-pressed');
     const count = await page.locator('article.clip-card').count();
-    return { done: pressed === 'true' && count === totalCount, count };
+    return { done: count === totalCount, count };
   }, 5000);
   if (!restored?.done) {
-    throw new Error(`Restoring 全部 preference filter expected ${totalCount} clips, got ${restored?.count ?? 0}.`);
+    throw new Error(`Restoring 全部喜好 filter expected ${totalCount} clips, got ${restored?.count ?? 0}.`);
   }
 
   return { totalCount, likedCount, superLikedCount, unmarkedCount };
@@ -395,10 +430,21 @@ async function verifyHistoryView(page, playedClipTitle, shotsDir, viewport, phas
   }
 }
 
-function buildSyntheticAsset({ id, ownerId, originalPath, originalFileName, author, title, tags, duration, fileCreatedAt }) {
+function buildSyntheticAsset({
+  id,
+  ownerId,
+  originalPath,
+  originalFileName,
+  author,
+  title,
+  tags,
+  duration,
+  fileCreatedAt,
+  videohub,
+}) {
   const hashLine = tags.map((tag) => `#${tag}`).join(' ');
   const description = `@${author}\n${title}${hashLine ? ` ${hashLine}` : ''}`;
-  return {
+  const asset = {
     id,
     ownerId,
     libraryId: null,
@@ -453,10 +499,35 @@ function buildSyntheticAsset({ id, ownerId, originalPath, originalFileName, auth
       rating: null,
     },
   };
+  if (videohub) {
+    asset.videohub = videohub;
+  }
+  return asset;
 }
 
 function buildSyntheticSearchAssets(ownerId) {
+  const slideshowId = '00000000-0000-4000-8000-00000000d301';
   return [
+    buildSyntheticAsset({
+      id: slideshowId,
+      ownerId,
+      originalPath: '/videohub/douyin/slideshow/7400000000000000001.mp4',
+      originalFileName: '7400000000000000001.mp4',
+      author: '合成图文作者',
+      title: '合成抖音图文合帖：秋日随拍精选',
+      tags: ['图文', '摄影'],
+      duration: '00:00:09.000',
+      fileCreatedAt: '2026-12-21T10:00:00.000Z',
+      videohub: {
+        kind: 'slideshow',
+        liked: true,
+        published: '2026-12-21T10:00:00.000Z',
+        slides: [
+          { image: `/api/assets/${slideshowId}/thumbnail?size=preview&slide=1` },
+          { image: `/api/assets/${slideshowId}/thumbnail?size=preview&slide=2` },
+        ],
+      },
+    }),
     buildSyntheticAsset({
       id: '00000000-0000-4000-8000-00000000b101',
       ownerId,
@@ -577,7 +648,7 @@ async function runSyntheticPlatformSwitchTest(
       } else if (pathFilter.includes('youtube')) {
         items = syntheticAssets.filter((item) => item.originalPath.includes('/youtube/'));
       } else if (pathFilter.includes('douyin')) {
-        items = [];
+        items = syntheticAssets.filter((item) => item.originalPath.includes('/douyin/'));
       }
 
       await route.fulfill({
@@ -602,11 +673,14 @@ async function runSyntheticPlatformSwitchTest(
 
     const biliTitle = '合成B站测试视频：川西雪山航拍';
     const ytTitle = '合成YouTube测试视频：Tokyo Night Walk';
+    const slideshowTitle = '合成抖音图文合帖：秋日随拍精选';
     const biliCards = mockPage.locator('article.clip-card', { hasText: biliTitle });
     const ytCards = mockPage.locator('article.clip-card', { hasText: ytTitle });
+    const slideshowCards = mockPage.locator('article.clip-card', { hasText: slideshowTitle });
 
     await biliCards.first().waitFor({ state: 'visible', timeout: 12_000 });
     await ytCards.first().waitFor({ state: 'visible', timeout: 12_000 });
+    await slideshowCards.first().waitFor({ state: 'visible', timeout: 12_000 });
     await waitForRealCoversLoaded(mockPage, 'mock-home-all', 2);
 
     const tablist = mockPage.locator('[role="tablist"][aria-label="视频平台"]');
@@ -637,6 +711,32 @@ async function runSyntheticPlatformSwitchTest(
     }
     await assertNoHorizontalOverflow(mockPage, 'mock-home-youtube');
 
+    const douyinTab = tablist.getByRole('tab', { name: '抖音', exact: true }).first();
+    await douyinTab.click();
+    await waitForCondition(async () => {
+      const selected = await douyinTab.getAttribute('aria-selected');
+      const hasSlideshow = (await slideshowCards.count()) > 0;
+      const hasBili = (await biliCards.count()) > 0;
+      return { done: selected === 'true' && hasSlideshow && !hasBili };
+    }, 5000);
+    await slideshowCards.first().locator('[title="图文 · 2 页"]').waitFor({ state: 'visible', timeout: 5000 });
+    await slideshowCards.first().locator('button.clip-thumb').first().click();
+
+    const mockOverlay = mockPage.locator('[data-testid="home-player-overlay"]');
+    await mockOverlay.waitFor({ state: 'visible', timeout: 8000 });
+    await mockOverlay.locator('[data-testid="slideshow-stage"]').waitFor({ state: 'visible', timeout: 8000 });
+    await mockOverlay.locator('[data-testid="slideshow-counter"]', { hasText: '1 / 2' }).waitFor({
+      state: 'visible',
+      timeout: 5000,
+    });
+    await mockOverlay.locator('[data-testid="slideshow-next"]').click();
+    await mockOverlay.locator('[data-testid="slideshow-counter"]', { hasText: '2 / 2' }).waitFor({
+      state: 'visible',
+      timeout: 5000,
+    });
+    await mockOverlay.locator('[data-testid="player-close"]').click();
+    await mockOverlay.waitFor({ state: 'detached', timeout: 5000 });
+
     const allTab = tablist.getByRole('tab', { name: '综合', exact: true }).first();
     await allTab.click();
     await waitForCondition(async () => {
@@ -651,7 +751,7 @@ async function runSyntheticPlatformSwitchTest(
 
     await navigateHubSection(mockPage, 'library', DESKTOP_VIEWPORT);
 
-    await selectLibraryGroupOption(mockPage, '来源筛选', '哔哩哔哩');
+    await selectLibraryDropdownOption(mockPage, '来源', '哔哩哔哩', '哔哩哔哩');
     const libBiliReady = await waitForCondition(async () => {
       const count = await mockPage.locator('article.clip-card').count();
       return { done: count === 2 && (await biliCards.count()) === 1 && (await ytCards.count()) === 0, count };
@@ -660,7 +760,7 @@ async function runSyntheticPlatformSwitchTest(
       throw new Error(`Library source filter 哔哩哔哩 expected 2 Bilibili clips, got ${libBiliReady?.count ?? 0}.`);
     }
 
-    await selectLibraryGroupOption(mockPage, '来源筛选', 'YouTube');
+    await selectLibraryDropdownOption(mockPage, '哔哩哔哩', 'YouTube', 'YouTube');
     const libYtReady = await waitForCondition(async () => {
       const count = await mockPage.locator('article.clip-card').count();
       return { done: count === 2 && (await ytCards.count()) === 1 && (await biliCards.count()) === 0, count };
@@ -669,13 +769,22 @@ async function runSyntheticPlatformSwitchTest(
       throw new Error(`Library source filter YouTube expected 2 YouTube clips, got ${libYtReady?.count ?? 0}.`);
     }
 
-    await selectLibraryGroupOption(mockPage, '来源筛选', '全部');
+    await selectLibraryDropdownOption(mockPage, 'YouTube', '抖音', '抖音');
+    const libDouyinReady = await waitForCondition(async () => {
+      const count = await mockPage.locator('article.clip-card').count();
+      return { done: count === 1 && (await slideshowCards.count()) === 1, count };
+    }, 5000);
+    if (!libDouyinReady?.done) {
+      throw new Error(`Library source filter 抖音 expected 1 slideshow clip, got ${libDouyinReady?.count ?? 0}.`);
+    }
+
+    await selectLibraryDropdownOption(mockPage, '抖音', '全部来源', '来源');
     const libAllReady = await waitForCondition(async () => {
       const count = await mockPage.locator('article.clip-card').count();
-      return { done: count === 4, count };
+      return { done: count === 5, count };
     }, 5000);
     if (!libAllReady?.done) {
-      throw new Error(`Library source filter 全部 expected 4 synthetic clips, got ${libAllReady?.count ?? 0}.`);
+      throw new Error(`Library source filter 全部来源 expected 5 synthetic clips, got ${libAllReady?.count ?? 0}.`);
     }
 
     await mockPage.screenshot({ path: path.join(shotsDir, 'desktop-mock-platforms.png') });
@@ -724,6 +833,12 @@ async function run() {
     await desktopPage.goto(`${baseUrl}/home`, { waitUntil: 'domcontentloaded' });
     await desktopPage.waitForURL((url) => url.pathname === '/home', { timeout: 15_000 });
     await assertBrandLoaded(desktopPage, 'desktop-home');
+    const desktopAlbumText = (
+      await desktopPage.locator('aside[aria-label="侧边导航"] a[href="/home?view=favorites"]').first().innerText()
+    ).trim();
+    if (!desktopAlbumText.includes('合集')) {
+      throw new Error(`Expected desktop sidebar label 合集, got "${desktopAlbumText}".`);
+    }
     await waitForRealCoversLoaded(desktopPage, 'desktop-home', 1);
     await assertNoHorizontalOverflow(desktopPage, 'desktop-home');
     await desktopPage.screenshot({ path: path.join(shotsDir, 'desktop-home.png') });
@@ -758,6 +873,12 @@ async function run() {
     await mobilePage.goto(`${baseUrl}/home`, { waitUntil: 'domcontentloaded' });
     await mobilePage.waitForURL((url) => url.pathname === '/home', { timeout: 15_000 });
     await assertBrandLoaded(mobilePage, 'mobile-home');
+    const mobileCollectionText = (
+      await mobilePage.locator('nav[aria-label="手机底栏"] a[href="/home?view=favorites"]').first().innerText()
+    ).trim();
+    if (!mobileCollectionText.includes('合集')) {
+      throw new Error(`Expected mobile bottom nav label 合集, got "${mobileCollectionText}".`);
+    }
     await waitForRealCoversLoaded(mobilePage, 'mobile-home', 1);
     await assertNoHorizontalOverflow(mobilePage, 'mobile-home');
     await mobilePage.screenshot({ path: path.join(shotsDir, 'mobile-home.png') });
@@ -806,6 +927,7 @@ async function run() {
         mobileScreenshots: ['mobile-home.png', 'mobile-library.png'],
         horizontalOverflow: false,
         syntheticPlatformSwitchTested: true,
+        syntheticSlideshowTested: true,
         serverMutations: 0,
         pageErrors: 0,
       }),

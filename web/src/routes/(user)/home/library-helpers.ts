@@ -1,11 +1,36 @@
 import { normalizeSearchString } from '#lib/utils/string-utils.ts';
+import type { AssetResponseDto } from '@immich/sdk';
 import type { Clip } from './model.svelte.ts';
 
 export type SourceFilter = 'all' | 'bilibili' | 'douyin' | 'youtube' | 'other';
+export type PlatformRecordFilter = 'all' | 'liked' | 'saved';
 export type PreferenceFilter = 'all' | '1' | '2' | '0';
-export type SortOption = 'newest' | 'oldest' | 'duration-desc' | 'duration-asc' | 'title-asc';
 export type ViewMode = 'grid' | 'list';
 export type AuthorWatchFilter = 'all' | 'unwatched' | 'watched';
+
+export interface AssetVideoHubSlide {
+  image: string;
+  video?: string;
+}
+
+export interface AssetVideoHubMeta {
+  liked?: boolean;
+  bookmarked?: boolean;
+  path?: string;
+  likes?: number | null;
+  collects?: number | null;
+  published?: string;
+  link?: string;
+  hasCover?: boolean;
+  width?: number;
+  height?: number;
+  caption?: string;
+  kind?: string;
+  slides?: AssetVideoHubSlide[];
+  soundtrack?: string;
+}
+
+export type SortOption = 'newest' | 'published-desc' | 'oldest' | 'duration-desc' | 'duration-asc' | 'title-asc';
 
 export interface HistoryEntry {
   time: number;
@@ -29,12 +54,56 @@ export interface HistoryGroup {
 }
 
 export const SORT_OPTIONS: Array<{ id: SortOption; label: string }> = [
-  { id: 'newest', label: '最新收藏' },
-  { id: 'oldest', label: '最早收藏' },
+  { id: 'newest', label: '最新入库' },
+  { id: 'published-desc', label: '最新发布' },
+  { id: 'oldest', label: '最早入库' },
   { id: 'duration-desc', label: '时长最长' },
   { id: 'duration-asc', label: '时长最短' },
   { id: 'title-asc', label: '标题排序' },
 ];
+
+export function getResponsiveGridVars(columnsFn: (base: number) => number, density: number): {
+  mobile: number;
+  sm: number;
+  lg: number;
+  xl: number;
+} {
+  const mobile = density <= 0.85 ? 1 : 2;
+  const sm = Math.max(2, Math.min(4, columnsFn(2)));
+  const lg = Math.max(2, Math.min(6, columnsFn(3)));
+  const xl = Math.max(2, Math.min(8, columnsFn(4)));
+  return { mobile, sm, lg, xl };
+}
+
+export function getVideoHubMeta(clip: Clip): AssetVideoHubMeta | null {
+  const asset = clip.asset as AssetResponseDto & { videohub?: AssetVideoHubMeta | null };
+  return asset?.videohub ?? null;
+}
+
+export function hasClipCover(clip: Clip): boolean {
+  if (!clip.cover) {
+    return false;
+  }
+  const meta = getVideoHubMeta(clip);
+  return meta?.hasCover !== false;
+}
+
+export function getCoverGradientClass(source: string): string {
+  switch (source) {
+    case 'bilibili': {
+      return 'bg-linear-to-br from-[#2a1622] via-[#171824] to-[#0f131b]';
+    }
+    case 'douyin': {
+      return 'bg-linear-to-br from-[#12262b] via-[#141720] to-[#1e121a]';
+    }
+    case 'youtube': {
+      return 'bg-linear-to-br from-[#2b1416] via-[#18161a] to-[#101114]';
+    }
+    default: {
+      return 'bg-linear-to-br from-zinc-800 via-zinc-900 to-black';
+    }
+  }
+}
 
 const SOURCE_LABELS: Record<string, string> = {
   all: '全部',
@@ -63,13 +132,33 @@ export function formatDuration(seconds: number): string {
   return `${pad(minutes)}:${pad(secs)}`;
 }
 
-export function getClipTimestamp(clip: Clip): number {
-  const raw = clip.asset?.exifInfo?.dateTimeOriginal ?? clip.asset?.fileCreatedAt ?? clip.asset?.createdAt ?? '';
+export function getPublishedTimestamp(clip: Clip): number {
+  const meta = getVideoHubMeta(clip);
+  const raw = meta?.published || clip.asset?.exifInfo?.dateTimeOriginal || '';
   if (!raw) {
     return 0;
   }
   const parsed = Date.parse(raw);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function getClipTimestamp(clip: Clip): number {
+  const meta = getVideoHubMeta(clip);
+  const raw =
+    meta?.published || clip.asset?.exifInfo?.dateTimeOriginal || clip.asset?.fileCreatedAt || clip.asset?.createdAt || '';
+  if (!raw) {
+    return 0;
+  }
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function getEffectiveAuthor(clip: Clip, overrideAuthor?: string): string {
+  const cleanedOverride = (overrideAuthor ?? '').trim();
+  if (cleanedOverride) {
+    return cleanedOverride;
+  }
+  return clip.author.trim();
 }
 
 export function formatClipDate(clip: Clip): string {
@@ -119,7 +208,7 @@ export function formatWatchedAt(timestamp: number, nowMs = Date.now()): string {
   return `${fullDate} ${timePart}`;
 }
 
-export function matchesClipQuery(clip: Clip, rawQuery: string): boolean {
+export function matchesClipQuery(clip: Clip, rawQuery: string, overrideAuthor?: string): boolean {
   const normalized = normalizeSearchString(rawQuery);
   if (!normalized) {
     return true;
@@ -128,8 +217,10 @@ export function matchesClipQuery(clip: Clip, rawQuery: string): boolean {
   if (terms.length === 0) {
     return true;
   }
+  const meta = getVideoHubMeta(clip);
+  const authorName = getEffectiveAuthor(clip, overrideAuthor);
   const haystack = normalizeSearchString(
-    [clip.title, clip.author, ...clip.tags, getSourceLabel(clip.source), clip.source, clip.id]
+    [clip.title, authorName, meta?.caption ?? '', ...clip.tags, getSourceLabel(clip.source), clip.source, clip.id]
       .filter(Boolean)
       .join(' '),
   );
@@ -139,6 +230,20 @@ export function matchesClipQuery(clip: Clip, rawQuery: string): boolean {
 export function sortClips(clips: Clip[], sortBy: SortOption): Clip[] {
   return [...clips].sort((a, b) => {
     switch (sortBy) {
+      case 'published-desc': {
+        const pubA = getPublishedTimestamp(a);
+        const pubB = getPublishedTimestamp(b);
+        if (pubA !== pubB) {
+          if (pubA === 0) {
+            return 1;
+          }
+          if (pubB === 0) {
+            return -1;
+          }
+          return pubB - pubA;
+        }
+        return getClipTimestamp(b) - getClipTimestamp(a);
+      }
       case 'oldest': {
         return getClipTimestamp(a) - getClipTimestamp(b);
       }
@@ -197,16 +302,20 @@ export function buildHistoryGroups(
   history: Record<string, HistoryEntry>,
   query: string,
   nowMs = Date.now(),
+  resolveAuthor?: (id: string) => string,
+  isHidden?: (id: string) => boolean,
 ): HistoryGroup[] {
   const clipById = new Map<string, Clip>();
   for (const clip of clips) {
-    clipById.set(clip.id, clip);
+    if (!isHidden?.(clip.id)) {
+      clipById.set(clip.id, clip);
+    }
   }
 
   const entries: HistoryItem[] = [];
   for (const [clipId, entry] of Object.entries(history)) {
     const clip = clipById.get(clipId);
-    if (!clip || !matchesClipQuery(clip, query)) {
+    if (!clip || !matchesClipQuery(clip, query, resolveAuthor?.(clip.id))) {
       continue;
     }
     const progress = getHistoryProgress(clip, entry);

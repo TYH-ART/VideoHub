@@ -27,7 +27,7 @@
 
   const trimmedName = $derived(name.trim());
   const modalTitle = $derived(
-    mode === 'create' ? '新建收藏夹' : mode === 'rename' ? '修改收藏夹名称' : '删除收藏夹',
+    mode === 'create' ? '新建合集' : mode === 'rename' ? '修改合集名称' : '删除合集',
   );
 
   function handleSubmit(event: SubmitEvent) {
@@ -60,7 +60,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="favorites-folder-modal-title"
-    class="w-full max-w-sm rounded-2xl border border-white/12 bg-[#14171c] p-5 shadow-2xl"
+    class="w-full max-w-sm rounded-2xl border border-white/12 bg-[#141518] p-5 shadow-2xl"
   >
     <div class="flex items-center justify-between gap-3">
       <h2 id="favorites-folder-modal-title" class="text-base font-semibold text-white">{modalTitle}</h2>
@@ -76,7 +76,7 @@
 
     {#if mode === 'delete'}
       <p class="mt-3 text-sm/relaxed text-zinc-400">
-        确定删除自建收藏夹「<span class="font-medium text-white">{initialName}</span>」吗？该操作仅删除分组，不会删除本地或库中的视频文件。
+        确定删除自建合集「<span class="font-medium text-white">{initialName}</span>」吗？该操作仅删除合集，不会删除本地或库中的文件。
       </p>
       <div class="mt-5 flex items-center justify-end gap-2.5">
         <button
@@ -98,7 +98,7 @@
       <form class="mt-4 space-y-4" onsubmit={handleSubmit}>
         <div>
           <label for="favorites-folder-name-input" class="mb-1.5 block text-xs font-medium text-zinc-400">
-            收藏夹名称
+            合集名称
           </label>
           <input
             id="favorites-folder-name-input"
@@ -106,8 +106,8 @@
             type="text"
             bind:value={name}
             maxlength={40}
-            placeholder="输入收藏夹名称…"
-            class="w-full rounded-xl border border-white/12 bg-[#0d1014] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#00aeec] focus:outline-none"
+            placeholder="输入合集名称…"
+            class="w-full rounded-xl border border-white/12 bg-[#0c0d10] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none"
           />
         </div>
 
@@ -122,7 +122,7 @@
           <button
             type="submit"
             disabled={!trimmedName}
-            class="rounded-lg bg-[#00aeec] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1bbaf3] disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+            class="rounded-lg bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
           >
             {mode === 'create' ? '创建' : '保存'}
           </button>

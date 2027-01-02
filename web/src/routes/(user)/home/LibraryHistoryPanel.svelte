@@ -4,6 +4,7 @@
   import LibraryListRow from './LibraryListRow.svelte';
   import { buildHistoryGroups } from './library-helpers.ts';
   import type { HubModel } from './model.svelte.ts';
+  import { organizer } from './organizer.svelte.ts';
 
   interface Props {
     hub: HubModel;
@@ -16,8 +17,26 @@
   let isClearing = $state(false);
 
   const combinedQuery = $derived([hub.query.trim(), historyQuery.trim()].filter(Boolean).join(' '));
-  const allGroups = $derived(buildHistoryGroups(hub.clips, hub.history, ''));
-  const filteredGroups = $derived(buildHistoryGroups(hub.clips, hub.history, combinedQuery));
+  const allGroups = $derived(
+    buildHistoryGroups(
+      hub.clips,
+      hub.history,
+      '',
+      undefined,
+      (id) => organizer.author(id),
+      (id) => organizer.hidden(id),
+    ),
+  );
+  const filteredGroups = $derived(
+    buildHistoryGroups(
+      hub.clips,
+      hub.history,
+      combinedQuery,
+      undefined,
+      (id) => organizer.author(id),
+      (id) => organizer.hidden(id),
+    ),
+  );
 
   const totalHistoryCount = $derived(allGroups.reduce((sum, group) => sum + group.items.length, 0));
   const filteredHistoryCount = $derived(filteredGroups.reduce((sum, group) => sum + group.items.length, 0));
@@ -54,9 +73,10 @@
     <div class="flex items-center gap-3">
       <button
         type="button"
+        title="返回视频库"
         aria-label="返回视频库"
         onclick={() => void hub.navigate('library')}
-        class="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#141717] text-zinc-300 transition hover:border-white/25 hover:text-white"
+        class="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#141717] text-zinc-300 transition hover:border-white/30 hover:text-white"
       >
         <Icon icon={mdiArrowLeft} size="1.1rem" aria-hidden />
       </button>
@@ -72,7 +92,7 @@
 
     <div class="flex flex-wrap items-center gap-2.5">
       <div
-        class="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-[#141717] px-3.5 py-2 transition focus-within:border-[#8ce9c7]/60 sm:w-72 sm:flex-initial"
+        class="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-[#141717] px-3.5 py-2 transition focus-within:border-white/45 sm:w-72 sm:flex-initial"
       >
         <Icon icon={mdiMagnify} size="1rem" class="shrink-0 text-zinc-400" aria-hidden />
         <input
@@ -110,10 +130,10 @@
 
   {#if hub.query.trim()}
     <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#8ce9c7]/25 bg-[#111715] px-4 py-2.5 text-xs text-zinc-300 sm:text-sm"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-zinc-900/90 px-4 py-2.5 text-xs text-zinc-300 sm:text-sm"
     >
       <span>
-        全局搜索筛选：<strong class="font-medium text-[#8ce9c7]">{hub.query}</strong>（匹配 {filteredHistoryCount} 条）
+        全局搜索筛选：<strong class="font-medium text-white">{hub.query}</strong>（匹配 {filteredHistoryCount} 条）
       </span>
       <button
         type="button"
@@ -148,7 +168,7 @@
         <button
           type="button"
           onclick={clearAllSearch}
-          class="rounded-full bg-[#8ce9c7] px-4 py-2 text-xs font-semibold text-[#091310] transition hover:bg-[#a3f0d4]"
+          class="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
         >
           清除搜索
         </button>
@@ -156,7 +176,7 @@
         <button
           type="button"
           onclick={() => void hub.navigate('library')}
-          class="rounded-full bg-[#8ce9c7] px-4 py-2 text-xs font-semibold text-[#091310] transition hover:bg-[#a3f0d4]"
+          class="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
         >
           去视频库看看
         </button>

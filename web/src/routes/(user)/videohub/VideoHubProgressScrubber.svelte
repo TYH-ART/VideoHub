@@ -107,9 +107,9 @@
     {#if controller.isScrubbing}
       <div
         data-testid="scrub-time-pill"
-        class="self-center rounded-full border border-teal-400/40 bg-black/80 px-3 py-1 text-xs font-medium tracking-wide text-white tabular-nums backdrop-blur-md"
+        class="self-center rounded-full border border-white/25 bg-black/80 px-3 py-1 text-xs font-medium tracking-wide text-white tabular-nums backdrop-blur-md"
       >
-        <span class="text-teal-300">{formatDuration(displayTime)}</span>
+        <span class="text-white">{formatDuration(displayTime)}</span>
         <span class="mx-1 text-white/40">/</span>
         <span class="text-white/75">{formatDuration(safeDuration)}</span>
       </div>
@@ -144,11 +144,11 @@
             class="absolute inset-y-0 left-0 rounded-full bg-white/35 transition-[width] duration-150"
             style:width="{bufferedPercent}%"
           ></div>
-          <div class="absolute inset-y-0 left-0 rounded-full bg-teal-400" style:width="{progressPercent}%"></div>
+          <div class="absolute inset-y-0 left-0 rounded-full bg-white" style:width="{progressPercent}%"></div>
         </div>
         <div
           class={[
-            'pointer-events-none absolute top-1/2 -translate-1/2 rounded-full bg-teal-300 shadow-[0_0_10px_rgba(45,212,191,0.9)] transition-transform duration-150',
+            'pointer-events-none absolute top-1/2 -translate-1/2 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.75)] transition-transform duration-150',
             controller.isScrubbing ? 'size-4 scale-110' : isHovering ? 'size-3.5 scale-100' : 'size-2.5 scale-90',
           ]}
           style:left="{progressPercent}%"

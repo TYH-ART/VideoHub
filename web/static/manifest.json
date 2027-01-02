@@ -1,42 +1,39 @@
 {
-  "background_color": "#ffffff",
-  "description": "Self-hosted photo and video backup solution directly from your mobile phone.",
+  "background_color": "#0a0a0a",
+  "description": "按平台、作者和合集浏览个人视频库",
   "dir": "auto",
   "display": "standalone",
   "icons": [
     {
-      "purpose": "any maskable",
+      "purpose": "any",
       "sizes": "192x192",
-      "src": "manifest-icon-192.maskable.png",
+      "src": "/videohub-v-192.png",
       "type": "image/png"
     },
     {
-      "purpose": "any maskable",
+      "purpose": "any",
       "sizes": "512x512",
-      "src": "manifest-icon-512.maskable.png",
+      "src": "/videohub-v-512.png",
       "type": "image/png"
     }
   ],
-  "lang": "en",
+  "lang": "zh-CN",
   "name": "VideoHub",
   "short_name": "VideoHub",
   "shortcuts": [
     {
-      "name": "Photos",
-      "url": "/photos"
-    },
-    {
-      "name": "VideoHub",
+      "name": "刷视频",
       "url": "/videohub"
     },
     {
-      "name": "Albums",
-      "url": "/albums"
+      "name": "视频库",
+      "url": "/home?view=library"
     },
     {
-      "name": "Map",
-      "url": "/map"
+      "name": "合集",
+      "url": "/home?view=favorites"
     }
   ],
-  "start_url": "/"
+  "start_url": "/home",
+  "theme_color": "#0a0a0a"
 }

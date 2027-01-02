@@ -5,7 +5,9 @@ import { AssetTypeEnum, type AssetResponseDto } from '@immich/sdk';
 export const DOUYIN_PATH_PREFIX = '/videohub/douyin/';
 export const DOUYIN_LIKED_PREFIX = '/videohub/douyin/liked/';
 export const DOUYIN_BOOKMARKED_PREFIX = '/videohub/douyin/bookmarked/';
+export const DOUYIN_SLIDESHOW_PREFIX = '/videohub/douyin/slideshow/';
 export const DOUYIN_FILENAME_PATTERN = /^(\d{19})\.mp4$/i;
+export const DOUYIN_SLIDESHOW_FILENAME_PATTERN = /^(\d+)\.mp4$/i;
 
 export type VideoHubFilter = 'all' | 'liked' | 'bookmarked' | 'favorites';
 
@@ -43,6 +45,28 @@ export interface ParsedDouyinDescription {
   rawText: string;
 }
 
+export interface VideoHubSlide {
+  image: string;
+  video?: string;
+}
+
+export interface VideoHubAssetMeta {
+  liked?: boolean;
+  bookmarked?: boolean;
+  path?: string;
+  likes?: number | null;
+  collects?: number | null;
+  published?: string;
+  link?: string;
+  hasCover?: boolean;
+  width?: number;
+  height?: number;
+  caption?: string;
+  kind?: string;
+  slides?: VideoHubSlide[];
+  soundtrack?: string;
+}
+
 export interface VideoHubItem {
   douyinId: string;
   asset: AssetResponseDto;
@@ -74,14 +98,104 @@ export function getFilterLabel(filter: VideoHubFilter): string {
   return FILTER_LABELS[filter];
 }
 
+export function getAssetVideoHubMeta(asset: AssetResponseDto): VideoHubAssetMeta | undefined {
+  const candidate = (asset as AssetResponseDto & { videohub?: unknown }).videohub;
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    return undefined;
+  }
+  return candidate as VideoHubAssetMeta;
+}
+
+export function getAssetSlides(asset: AssetResponseDto): VideoHubSlide[] {
+  const meta = getAssetVideoHubMeta(asset);
+  if (!meta || !Array.isArray(meta.slides)) {
+    return [];
+  }
+  const slides: VideoHubSlide[] = [];
+  for (const entry of meta.slides) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+    const image = typeof entry.image === 'string' ? entry.image.trim() : '';
+    if (!image) {
+      continue;
+    }
+    const video = typeof entry.video === 'string' ? entry.video.trim() : '';
+    slides.push(video ? { image, video } : { image });
+  }
+  return slides;
+}
+
+export function isSlideshowAsset(asset: AssetResponseDto): boolean {
+  return getAssetSlides(asset).length > 0;
+}
+
+export function getAssetSoundtrack(asset: AssetResponseDto): string {
+  const meta = getAssetVideoHubMeta(asset);
+  return typeof meta?.soundtrack === 'string' ? meta.soundtrack.trim() : '';
+}
+
+export function isCinemaVideoHubAsset(asset: AssetResponseDto): boolean {
+  const meta = getAssetVideoHubMeta(asset);
+  const kind = typeof meta?.kind === 'string' ? meta.kind.trim().toLowerCase() : '';
+  if (kind === 'movie' || kind === 'series') {
+    return true;
+  }
+  const combinedPaths = [meta?.path ?? '', asset.originalPath ?? ''];
+  for (const rawPath of combinedPaths) {
+    const segments = rawPath.replaceAll('\\', '/').toLowerCase().split('/').filter(Boolean);
+    if (segments.includes('movie') || segments.includes('movies') || segments.includes('series')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function extractDouyinId(originalPath: string): string | null {
   if (!originalPath.startsWith(DOUYIN_PATH_PREFIX)) {
     return null;
   }
   const lastSlash = originalPath.lastIndexOf('/');
   const fileName = lastSlash === -1 ? originalPath : originalPath.slice(lastSlash + 1);
+  if (originalPath.startsWith(DOUYIN_SLIDESHOW_PREFIX)) {
+    const slideshowMatch = DOUYIN_SLIDESHOW_FILENAME_PATTERN.exec(fileName);
+    return slideshowMatch ? slideshowMatch[1] : null;
+  }
   const match = DOUYIN_FILENAME_PATTERN.exec(fileName);
   return match ? match[1] : null;
+}
+
+const DOUYIN_LINK_ID_PATTERN = /\/video\/(\d{19})(?:[/?#]|$)/;
+
+export function extractDouyinIdFromMeta(meta: VideoHubAssetMeta | undefined): string | null {
+  if (!meta) {
+    return null;
+  }
+  const rawPath = typeof meta.path === 'string' ? meta.path.trim().replaceAll('\\', '/') : '';
+  const isDouyinKind = meta.kind === 'douyin' || meta.kind === 'slideshow';
+  if (rawPath) {
+    const strict = extractDouyinId(rawPath);
+    if (strict) {
+      return strict;
+    }
+    const segments = rawPath.toLowerCase().split('/').filter(Boolean);
+    const hasDouyinSegment = segments.includes('douyin') || segments.includes('抖音');
+    if (isDouyinKind || hasDouyinSegment) {
+      const fileName = segments.at(-1) ?? '';
+      const pattern = meta.kind === 'slideshow' ? DOUYIN_SLIDESHOW_FILENAME_PATTERN : DOUYIN_FILENAME_PATTERN;
+      const match = pattern.exec(fileName);
+      if (match) {
+        return match[1];
+      }
+    }
+  }
+  if (isDouyinKind && typeof meta.link === 'string') {
+    const linkMatch = DOUYIN_LINK_ID_PATTERN.exec(meta.link.trim());
+    if (linkMatch) {
+      return linkMatch[1];
+    }
+  }
+  return null;
 }
 
 function extractHashtags(text: string): string[] {
@@ -178,10 +292,14 @@ export function mergeDouyinVideos(
     if (rawAsset.type !== AssetTypeEnum.Video || rawAsset.isTrashed) {
       continue;
     }
+    if (isCinemaVideoHubAsset(rawAsset)) {
+      continue;
+    }
     if (currentUserId && rawAsset.ownerId !== currentUserId) {
       continue;
     }
-    const douyinId = extractDouyinId(rawAsset.originalPath);
+    const videohubMeta = getAssetVideoHubMeta(rawAsset);
+    const douyinId = extractDouyinId(rawAsset.originalPath) ?? extractDouyinIdFromMeta(videohubMeta);
     if (!douyinId) {
       continue;
     }
@@ -190,9 +308,14 @@ export function mergeDouyinVideos(
       ? localFavoriteOverrides.get(rawAsset.id)!
       : rawAsset.isFavorite;
     const asset = effectiveFavorite === rawAsset.isFavorite ? rawAsset : { ...rawAsset, isFavorite: effectiveFavorite };
-    const inLiked = asset.originalPath.startsWith(DOUYIN_LIKED_PREFIX);
-    const inBookmarked = asset.originalPath.startsWith(DOUYIN_BOOKMARKED_PREFIX);
+    const inLiked = asset.originalPath.startsWith(DOUYIN_LIKED_PREFIX) || Boolean(videohubMeta?.liked);
+    const inBookmarked = asset.originalPath.startsWith(DOUYIN_BOOKMARKED_PREFIX) || Boolean(videohubMeta?.bookmarked);
     const parsed = parseDouyinDescription(asset.exifInfo?.description);
+    const metaCaption = typeof videohubMeta?.caption === 'string' ? videohubMeta.caption.trim() : '';
+    const hasMetaPublished = videohubMeta !== undefined && typeof videohubMeta.published === 'string';
+    const publishedAt = hasMetaPublished
+      ? videohubMeta.published!.trim()
+      : asset.exifInfo?.dateTimeOriginal || asset.fileCreatedAt;
     const existing = itemsById.get(douyinId);
 
     if (!existing) {
@@ -206,10 +329,10 @@ export function mergeDouyinVideos(
         isFavorite: asset.isFavorite,
         author: parsed.author,
         headline: parsed.headline,
-        body: parsed.body,
+        body: parsed.body || (metaCaption && metaCaption !== parsed.headline ? metaCaption : ''),
         tags: parsed.tags,
-        rawText: parsed.rawText,
-        publishedAt: asset.exifInfo?.dateTimeOriginal ?? asset.fileCreatedAt,
+        rawText: parsed.rawText || metaCaption,
+        publishedAt,
       });
       continue;
     }
@@ -222,6 +345,9 @@ export function mergeDouyinVideos(
     existing.isFavorite = existing.assets.some((entry) => entry.isFavorite);
 
     if (!hasRicherDescription(parsed, existing)) {
+      if (!existing.publishedAt && publishedAt) {
+        existing.publishedAt = publishedAt;
+      }
       continue;
     }
 
@@ -230,10 +356,10 @@ export function mergeDouyinVideos(
     }
     existing.author = parsed.author;
     existing.headline = parsed.headline;
-    existing.body = parsed.body;
+    existing.body = parsed.body || (metaCaption && metaCaption !== parsed.headline ? metaCaption : '');
     existing.tags = parsed.tags;
-    existing.rawText = parsed.rawText;
-    existing.publishedAt = asset.exifInfo?.dateTimeOriginal ?? asset.fileCreatedAt;
+    existing.rawText = parsed.rawText || metaCaption;
+    existing.publishedAt = publishedAt;
   }
 
   return orderedIds.map((id) => itemsById.get(id)!);
@@ -243,13 +369,21 @@ export function collectDouyinVideos(assets: AssetResponseDto[], currentUserId?: 
   return mergeDouyinVideos([], assets, currentUserId);
 }
 
-export function filterVideoHubItems(items: VideoHubItem[], filter: VideoHubFilter, query: string): VideoHubItem[] {
+export function filterVideoHubItems(
+  items: VideoHubItem[],
+  filter: VideoHubFilter,
+  query: string,
+  likedAssetIds?: ReadonlySet<string>,
+): VideoHubItem[] {
   const normalizedQuery = normalizeSearchString(query);
   const terms = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
 
   return items.filter((item) => {
-    if (filter === 'liked' && !item.inLiked) {
-      return false;
+    if (filter === 'liked') {
+      const isLocallyLiked = likedAssetIds ? item.assets.some((asset) => likedAssetIds.has(asset.id)) : false;
+      if (!item.inLiked && !isLocallyLiked) {
+        return false;
+      }
     }
     if (filter === 'bookmarked' && !item.inBookmarked) {
       return false;
@@ -306,6 +440,58 @@ export function getOriginalVideoUrl(asset: AssetResponseDto): string {
     getAssetUrl({ asset, forceOriginal: true }) ??
     getAssetMediaUrl({ id: asset.id, size: 'original', cacheKey: asset.thumbhash })
   );
+}
+
+export function getVideoLikesStorageKey(userId: string): string {
+  return `videohub:likes:${userId}`;
+}
+
+export function readVideoLikes(userId: string | null | undefined): Set<string> {
+  if (!userId || typeof localStorage === 'undefined') {
+    return new Set();
+  }
+  try {
+    const raw = localStorage.getItem(getVideoLikesStorageKey(userId));
+    if (!raw) {
+      return new Set();
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return new Set();
+    }
+    const ids = new Set<string>();
+    for (const entry of parsed) {
+      if (typeof entry === 'string') {
+        const cleaned = entry.trim();
+        if (cleaned) {
+          ids.add(cleaned);
+        }
+      }
+    }
+    return ids;
+  } catch (error) {
+    const _ = error;
+    return new Set();
+  }
+}
+
+export function writeVideoLikes(userId: string | null | undefined, likedIds: Iterable<string>): Set<string> {
+  const unique = new Set<string>();
+  for (const id of likedIds) {
+    const cleaned = id.trim();
+    if (cleaned) {
+      unique.add(cleaned);
+    }
+  }
+  if (!userId || typeof localStorage === 'undefined') {
+    return unique;
+  }
+  try {
+    localStorage.setItem(getVideoLikesStorageKey(userId), JSON.stringify([...unique]));
+  } catch (error) {
+    const _ = error;
+  }
+  return unique;
 }
 
 export function getVideoHistoryStorageKey(userId: string): string {

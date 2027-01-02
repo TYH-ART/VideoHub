@@ -49,11 +49,11 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="favorites-assign-title"
-    class="w-full max-w-sm rounded-2xl border border-white/12 bg-[#14171c] p-5 shadow-2xl"
+    class="w-full max-w-sm rounded-2xl border border-white/12 bg-[#141518] p-5 shadow-2xl"
   >
     <div class="flex items-center justify-between gap-3">
       <h2 id="favorites-assign-title" class="text-base font-semibold text-white">
-        将 {clipCount} 个视频添加到分组
+        将 {clipCount} 个作品加入合集
       </h2>
       <button
         type="button"
@@ -67,8 +67,8 @@
 
     <div class="immich-scrollbar mt-3.5 max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
       {#if availableFolders.length === 0}
-        <p class="rounded-xl border border-white/8 bg-[#0d1014] px-3 py-4 text-center text-xs text-zinc-400">
-          暂无其他自建收藏夹，可在下方直接新建并加入
+        <p class="rounded-xl border border-white/8 bg-[#0c0d10] px-3 py-4 text-center text-xs text-zinc-400">
+          暂无其他自建合集，可在下方直接新建并加入
         </p>
       {:else}
         {#each availableFolders as folder (folder.id)}
@@ -78,10 +78,10 @@
               onSelectFolder(folder.id);
               onClose();
             }}
-            class="flex w-full items-center justify-between rounded-xl border border-white/8 bg-[#0d1014] px-3.5 py-2.5 text-left transition hover:border-[#00aeec]/60 hover:bg-[#00aeec]/10"
+            class="flex w-full items-center justify-between rounded-xl border border-white/8 bg-[#0c0d10] px-3.5 py-2.5 text-left transition hover:border-white/40 hover:bg-white/10"
           >
             <span class="flex min-w-0 items-center gap-2.5">
-              <svg class="size-4 shrink-0 text-[#00aeec]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <svg class="size-4 shrink-0 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
               </svg>
               <span class="truncate text-sm font-medium text-zinc-100">{folder.name}</span>
@@ -97,14 +97,14 @@
         type="text"
         bind:value={newFolderName}
         maxlength={40}
-        placeholder="新建收藏夹名称…"
-        aria-label="新建收藏夹名称"
-        class="min-w-0 flex-1 rounded-lg border border-white/12 bg-[#0d1014] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-[#00aeec] focus:outline-none sm:text-sm"
+        placeholder="新建合集名称…"
+        aria-label="新建合集名称"
+        class="min-w-0 flex-1 rounded-lg border border-white/12 bg-[#0c0d10] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none sm:text-sm"
       />
       <button
         type="submit"
         disabled={!newFolderName.trim()}
-        class="shrink-0 rounded-lg bg-[#00aeec] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#19b9f3] disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+        class="shrink-0 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
       >
         新建并加入
       </button>

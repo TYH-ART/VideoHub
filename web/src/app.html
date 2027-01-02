@@ -5,10 +5,9 @@
     <!-- metadata:tags -->
 
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-    <link rel="icon" type="image/x-icon" sizes="48x48" href="/favicon.ico" />
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon-180.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/videohub-v-64.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/videohub-v-180.png" />
     <meta name="apple-mobile-web-app-title" content="VideoHub" />
     <meta name="application-name" content="VideoHub" />
     <link rel="preload" as="font" type="font/ttf" href="%app.font%" crossorigin="anonymous" />
@@ -88,31 +87,7 @@
 
   <body class="bg-light text-dark">
     <div id="stencil">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-        <defs>
-          <linearGradient id="vh-stencil-grad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#1e83f7" />
-            <stop offset="38%" stop-color="#ed79b5" />
-            <stop offset="72%" stop-color="#fa2921" />
-            <stop offset="100%" stop-color="#ffb400" />
-          </linearGradient>
-          <linearGradient id="vh-stencil-accent" x1="16" y1="58" x2="58" y2="28" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#18c249" stop-opacity="0.92" />
-            <stop offset="100%" stop-color="#1e83f7" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-        <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#vh-stencil-grad)" />
-        <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#vh-stencil-accent)" />
-        <path
-          d="M20 4H44C52.8366 4 60 11.1634 60 20V24C48 15 32 13 14 21C10.2 22.7 6.8 24.8 4 27V20C4 11.1634 11.1634 4 20 4Z"
-          fill="white"
-          fill-opacity="0.16"
-        />
-        <path
-          d="M25.5 21.4C25.5 19.3 27.8 18.1 29.6 19.2L46.1 29.8C47.7 30.8 47.7 33.2 46.1 34.2L29.6 44.8C27.8 45.9 25.5 44.7 25.5 42.6V21.4Z"
-          fill="white"
-        />
-      </svg>
+      <img src="/videohub-v-192.png" alt="VideoHub" style="width: 100%; height: auto; display: block" />
     </div>
     <div>%sveltekit.body%</div>
   </body>

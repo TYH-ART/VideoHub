@@ -1,6 +1,8 @@
 <script lang="ts">
+  import LibrarySourceIcon from '../home/LibrarySourceIcon.svelte';
+  import { info } from '../home/info.svelte.ts';
   import type { VideoHubController } from './videohub-state.svelte.ts';
-  import { formatPublishedDate, type VideoHubItem } from './videohub.ts';
+  import { formatPublishedDate, isSlideshowAsset, type VideoHubItem } from './videohub.ts';
 
   interface Props {
     controller: VideoHubController;
@@ -18,10 +20,11 @@
 
   const publishedLabel = $derived(formatPublishedDate(item.publishedAt));
   const hasLongBody = $derived(item.body.length > 68 || item.body.includes('\n'));
+  const isSlideshow = $derived(isSlideshowAsset(item.asset));
 </script>
 
 <section
-  aria-label="视频信息"
+  aria-label="作品信息"
   class="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-linear-to-t from-black/92 via-black/52 to-transparent px-3 pt-24 pb-[calc(max(env(safe-area-inset-bottom,0px),0.5rem)+3.75rem)] sm:px-5 sm:pt-28 sm:pb-20"
 >
   <div class="mx-auto flex w-full max-w-5xl items-end">
@@ -29,9 +32,15 @@
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <span
           data-testid="current-source-badge"
-          class="inline-flex items-center rounded-md border border-teal-400/45 bg-teal-400/18 px-2 py-0.5 font-medium text-teal-300 backdrop-blur-sm"
+          role="img"
+          title={isSlideshow ? '抖音图文' : '抖音'}
+          aria-label={isSlideshow ? '抖音图文' : '抖音'}
+          class="inline-flex items-center gap-1 rounded-md border border-white/18 bg-black/55 px-2 py-0.5 font-medium text-white backdrop-blur-sm"
         >
-          抖音
+          <LibrarySourceIcon source="douyin" class="size-3.5" />
+          {#if isSlideshow}
+            <span aria-hidden="true">图文</span>
+          {/if}
         </span>
         {#if item.inLiked}
           <span
@@ -49,12 +58,12 @@
             目录收藏
           </span>
         {/if}
-        {#if item.author}
+        {#if info.show('author') && item.author}
           <span class="truncate font-semibold text-white drop-shadow-sm" data-testid="current-author">
             @{item.author}
           </span>
         {/if}
-        {#if publishedLabel}
+        {#if info.show('date') && publishedLabel}
           <span class="text-white/55">{publishedLabel}</span>
         {/if}
       </div>
@@ -68,7 +77,7 @@
         </h1>
       {/if}
 
-      {#if item.body}
+      {#if info.show('caption') && item.body}
         <div class="pointer-events-auto" data-no-gesture>
           <p
             data-testid="current-description"
@@ -97,7 +106,7 @@
                 event.stopPropagation();
                 expanded = !expanded;
               }}
-              class="mt-0.5 text-xs font-medium text-teal-300 hover:text-teal-200"
+              class="mt-0.5 text-xs font-medium text-white/90 hover:text-white"
             >
               {expanded ? '收起' : '展开全文'}
             </button>
@@ -105,7 +114,7 @@
         </div>
       {/if}
 
-      {#if item.tags.length > 0}
+      {#if info.show('caption') && item.tags.length > 0}
         <div
           class="pointer-events-auto flex scrollbar-hidden flex-nowrap items-center gap-1.5 overflow-x-auto pt-0.5"
           data-no-gesture
@@ -120,7 +129,7 @@
                 controller.setSearchQuery(tag);
                 controller.toggleSearch(true);
               }}
-              class="shrink-0 rounded-full border border-white/12 bg-white/10 px-2.5 py-0.5 text-xs whitespace-nowrap text-white/85 backdrop-blur-sm transition hover:border-teal-400/50 hover:bg-teal-400/18 hover:text-teal-200"
+              class="shrink-0 rounded-full border border-white/12 bg-white/10 px-2.5 py-0.5 text-xs whitespace-nowrap text-white/85 backdrop-blur-sm transition hover:border-white/40 hover:bg-white/18 hover:text-white"
             >
               #{tag}
             </button>

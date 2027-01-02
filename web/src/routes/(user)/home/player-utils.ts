@@ -1,4 +1,7 @@
 import { getAssetMediaUrl, getAssetUrl } from '#lib/utils.ts';
+import { getByteUnitString } from '#lib/utils/byte-units.ts';
+import type { AssetResponseDto } from '@immich/sdk';
+import { formatPublishedDate, getAssetVideoHubMeta } from '../videohub/videohub.ts';
 import type { Clip } from './model.svelte.ts';
 
 export interface PlayerSourceMeta {
@@ -29,7 +32,7 @@ const SOURCE_META_MAP: Record<string, PlayerSourceMeta> = {
   },
   douyin: {
     label: '抖音',
-    badgeClass: 'border-teal-400/45 bg-teal-400/16 text-teal-300',
+    badgeClass: 'border-white/20 bg-white/10 text-white',
   },
   youtube: {
     label: 'YouTube',
@@ -162,6 +165,95 @@ export function releasePlayerVideo(video: ReleasableVideo | null | undefined): v
   } catch (error) {
     const _ = error;
   }
+}
+
+export interface DouyinPanelDetails {
+  author: string;
+  dateText: string;
+  likes: number | null;
+  collects: number | null;
+  caption: string;
+  resolution: string;
+  fileSize: string;
+  path: string;
+  link: string;
+  safeHref: string | null;
+  importLiked: boolean;
+  importBookmarked: boolean;
+}
+
+export function formatPlatformCount(value: number): string {
+  if (!Number.isFinite(value) || value < 0) {
+    return '0';
+  }
+  if (value >= 10000) {
+    return `${(value / 10000).toFixed(1).replace(/\.0$/, '')}万`;
+  }
+  return new Intl.NumberFormat('zh-CN').format(Math.floor(value));
+}
+
+export function buildDouyinPanelDetails(params: {
+  asset: AssetResponseDto;
+  author?: string;
+  fallbackCaption?: string;
+  fallbackDate?: string;
+  importLiked?: boolean;
+  importBookmarked?: boolean;
+}): DouyinPanelDetails {
+  const { asset, author = '', fallbackCaption = '', fallbackDate = '', importLiked = false, importBookmarked = false } =
+    params;
+  const meta = getAssetVideoHubMeta(asset);
+
+  const hasMetaPublished = meta !== undefined && typeof meta.published === 'string';
+  const rawDate = hasMetaPublished ? meta.published!.trim() : fallbackDate.trim();
+  const dateText = rawDate ? formatPublishedDate(rawDate) : '';
+
+  const likes = typeof meta?.likes === 'number' && Number.isFinite(meta.likes) ? meta.likes : null;
+  const collects = typeof meta?.collects === 'number' && Number.isFinite(meta.collects) ? meta.collects : null;
+
+  const metaCaption = typeof meta?.caption === 'string' ? meta.caption.trim() : '';
+  const caption = metaCaption || fallbackCaption.trim();
+
+  const metaWidth = typeof meta?.width === 'number' && meta.width > 0 ? meta.width : 0;
+  const metaHeight = typeof meta?.height === 'number' && meta.height > 0 ? meta.height : 0;
+  const exifWidth =
+    typeof asset.exifInfo?.exifImageWidth === 'number' && asset.exifInfo.exifImageWidth > 0
+      ? asset.exifInfo.exifImageWidth
+      : 0;
+  const exifHeight =
+    typeof asset.exifInfo?.exifImageHeight === 'number' && asset.exifInfo.exifImageHeight > 0
+      ? asset.exifInfo.exifImageHeight
+      : 0;
+  const width = metaWidth || exifWidth;
+  const height = metaHeight || exifHeight;
+  const resolution = width > 0 && height > 0 ? `${width} × ${height}` : '';
+
+  const rawBytes =
+    typeof asset.exifInfo?.fileSizeInByte === 'number' && asset.exifInfo.fileSizeInByte > 0
+      ? asset.exifInfo.fileSizeInByte
+      : 0;
+  const fileSize = rawBytes > 0 ? getByteUnitString(rawBytes, 'zh-CN') : '';
+
+  const metaPath = typeof meta?.path === 'string' ? meta.path.trim() : '';
+  const path = metaPath || (asset.originalPath ?? '').trim();
+
+  const link = typeof meta?.link === 'string' ? meta.link.trim() : '';
+  const safeHref = /^https?:\/\//i.test(link) ? link : null;
+
+  return {
+    author: author.trim(),
+    dateText,
+    likes,
+    collects,
+    caption,
+    resolution,
+    fileSize,
+    path,
+    link,
+    safeHref,
+    importLiked: importLiked || Boolean(meta?.liked),
+    importBookmarked: importBookmarked || Boolean(meta?.bookmarked),
+  };
 }
 
 export function isInNativeControlsZone(video: HTMLVideoElement | undefined, clientY: number): boolean {

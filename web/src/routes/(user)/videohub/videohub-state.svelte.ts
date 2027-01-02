@@ -3,6 +3,9 @@ import { updateAssetMutation } from '#lib/queries/asset.query.ts';
 import { executeMutation } from '#lib/queries/client.ts';
 import { AssetTypeEnum, searchAssets, type AssetResponseDto, type MetadataSearchDto } from '@immich/sdk';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { display } from '../home/display.svelte.ts';
+import { folderAuthor } from '../home/folder-rules.svelte.ts';
+import { organizer } from '../home/organizer.svelte.ts';
 import {
   DOUYIN_PATH_PREFIX,
   filterVideoHubItems,
@@ -10,10 +13,13 @@ import {
   getPreloadTarget,
   getPrevIndex,
   getResumeTimeFromHistory,
+  isCinemaVideoHubAsset,
   mergeDouyinVideos,
   readVideoHistory,
+  readVideoLikes,
   wrapIndex,
   writeVideoHistoryEntry,
+  writeVideoLikes,
   type PlaybackErrorState,
   type VideoHistoryEntry,
   type VideoHubFilter,
@@ -51,6 +57,7 @@ export class VideoHubController {
   isLoadingMore = $state(false);
   paginationError = $state<string | null>(null);
   history = $state<Record<string, VideoHistoryEntry>>({});
+  likedAssetIds = $state<string[]>([]);
 
   #abortController: AbortController | null = null;
   #lastSwitchTimestamp = 0;
@@ -61,7 +68,23 @@ export class VideoHubController {
   #visitedTokens = new SvelteSet<string>();
   #localFavoriteOverrides = new SvelteMap<string, boolean>();
 
-  filteredItems = $derived(filterVideoHubItems(this.items, this.activeFilter, this.searchQuery));
+  likedIdSet = $derived(new Set(this.likedAssetIds));
+
+  displayItems = $derived.by(() => {
+    const result: VideoHubItem[] = [];
+    for (const item of this.items) {
+      if (this.#isItemHidden(item)) {
+        continue;
+      }
+      const overrideAuthor = this.#resolveAuthorOverride(item) || folderAuthor(item.asset);
+      result.push(overrideAuthor && overrideAuthor !== item.author ? { ...item, author: overrideAuthor } : item);
+    }
+    return result;
+  });
+
+  filteredItems = $derived(
+    filterVideoHubItems(this.displayItems, this.activeFilter, this.searchQuery, this.likedIdSet),
+  );
 
   safeIndex = $derived(wrapIndex(this.currentIndex, this.filteredItems.length));
 
@@ -71,13 +94,13 @@ export class VideoHubController {
 
   filterCounts = $derived.by(() => {
     const counts: Record<VideoHubFilter, number> = {
-      all: this.items.length,
+      all: this.displayItems.length,
       liked: 0,
       bookmarked: 0,
       favorites: 0,
     };
-    for (const item of this.items) {
-      if (item.inLiked) {
+    for (const item of this.displayItems) {
+      if (item.inLiked || this.isItemLiked(item)) {
         counts.liked += 1;
       }
       if (item.inBookmarked) {
@@ -90,6 +113,78 @@ export class VideoHubController {
     return counts;
   });
 
+  #isItemHidden(item: VideoHubItem): boolean {
+    if (isCinemaVideoHubAsset(item.asset) || item.assets.some((asset) => isCinemaVideoHubAsset(asset))) {
+      return true;
+    }
+    return (
+      organizer.hidden(item.asset.id) ||
+      item.assets.some((asset) => organizer.hidden(asset.id)) ||
+      organizer.hidden(item.douyinId)
+    );
+  }
+
+  removeItem(item: VideoHubItem): { ids: string[]; previousIndex: number; remainingCount: number } {
+    this.flushCurrentWatchProgress();
+    const previousIndex = this.safeIndex;
+    const ids = [...new Set([item.asset.id, ...item.assets.map((asset) => asset.id)])];
+    const title = item.headline || item.douyinId;
+    organizer.remove(ids, title ? { [item.asset.id]: title } : undefined);
+    const remainingCount = this.filteredItems.length;
+    this.currentIndex = remainingCount > 0 ? Math.min(previousIndex, remainingCount - 1) : 0;
+    this.resetPlaybackState();
+    this.transitionVersion += 1;
+    return { ids, previousIndex, remainingCount };
+  }
+
+  restoreRemovedItem(ids: string[], previousIndex: number): void {
+    organizer.restore(ids);
+    const nextLength = this.filteredItems.length;
+    this.currentIndex = nextLength > 0 ? Math.min(previousIndex, nextLength - 1) : 0;
+    this.resetPlaybackState();
+    this.transitionVersion += 1;
+  }
+
+  #resolveAuthorOverride(item: VideoHubItem): string {
+    const primary = organizer.author(item.asset.id).trim();
+    if (primary) {
+      return primary;
+    }
+    for (const asset of item.assets) {
+      const override = organizer.author(asset.id).trim();
+      if (override) {
+        return override;
+      }
+    }
+    return organizer.author(item.douyinId).trim();
+  }
+
+  loadLikes(): void {
+    const userId = authManager.authenticated ? authManager.user.id : null;
+    this.likedAssetIds = [...readVideoLikes(userId)];
+  }
+
+  isItemLiked(item: VideoHubItem): boolean {
+    return item.assets.some((asset) => this.likedIdSet.has(asset.id));
+  }
+
+  toggleLike(item: VideoHubItem): void {
+    const userId = authManager.authenticated ? authManager.user.id : null;
+    if (!userId) {
+      return;
+    }
+    const nextLikes = readVideoLikes(userId);
+    const currentlyLiked = item.assets.some((asset) => nextLikes.has(asset.id));
+    if (currentlyLiked) {
+      for (const asset of item.assets) {
+        nextLikes.delete(asset.id);
+      }
+    } else {
+      nextLikes.add(item.asset.id);
+    }
+    this.likedAssetIds = [...writeVideoLikes(userId, nextLikes)];
+  }
+
   loadHistory(): void {
     const userId = authManager.authenticated ? authManager.user.id : null;
     this.history = readVideoHistory(userId);
@@ -99,12 +194,8 @@ export class VideoHubController {
     return getResumeTimeFromHistory(this.history, item);
   }
 
-  recordWatchProgress(
-    item: VideoHubItem | null | undefined,
-    time: number,
-    duration: number,
-    force = false,
-  ): void {
+  recordWatchProgress(item: VideoHubItem | null | undefined, time: number, duration: number, force = false): void {
+    if (display.pauseHistory) return;
     if (!item) {
       return;
     }
@@ -119,7 +210,11 @@ export class VideoHubController {
       return;
     }
     const now = Date.now();
-    if (!force && this.#lastRecordedAssetId === item.asset.id && now - this.#lastRecordTimestamp < HISTORY_THROTTLE_MS) {
+    if (
+      !force &&
+      this.#lastRecordedAssetId === item.asset.id &&
+      now - this.#lastRecordTimestamp < HISTORY_THROTTLE_MS
+    ) {
       return;
     }
     this.#lastRecordTimestamp = now;
@@ -134,6 +229,7 @@ export class VideoHubController {
   async loadFeed(): Promise<void> {
     this.flushCurrentWatchProgress();
     this.loadHistory();
+    this.loadLikes();
     this.#abortController?.abort();
     const controller = new AbortController();
     this.#abortController = controller;

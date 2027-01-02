@@ -15,6 +15,7 @@
 
   let isDesktopCollapsed = $state(hub.view === 'favorites');
   let isMobileSidebarOpen = $state(false);
+  let isMobileMoreOpen = $state(false);
   let previousView = hub.view;
 
   $effect(() => {
@@ -27,19 +28,46 @@
     } else if (previousView === 'favorites') {
       isDesktopCollapsed = false;
     }
+    isMobileSidebarOpen = false;
+    isMobileMoreOpen = false;
     previousView = currentView;
+  });
+
+  $effect(() => {
+    if (!mediaQueryManager.maxMd) {
+      isMobileSidebarOpen = false;
+      isMobileMoreOpen = false;
+    }
   });
 
   function handleToggleSidebar() {
     if (mediaQueryManager.maxMd) {
+      isMobileMoreOpen = false;
       isMobileSidebarOpen = !isMobileSidebarOpen;
       return;
     }
     isDesktopCollapsed = !isDesktopCollapsed;
   }
 
+  function handleOpenMobileSidebar() {
+    isMobileMoreOpen = false;
+    isMobileSidebarOpen = true;
+  }
+
+  function handleToggleMobileMore() {
+    isMobileSidebarOpen = false;
+    isMobileMoreOpen = !isMobileMoreOpen;
+  }
+
   function handleWindowKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && isMobileSidebarOpen) {
+    if (event.key !== 'Escape') {
+      return;
+    }
+    if (isMobileMoreOpen) {
+      isMobileMoreOpen = false;
+      return;
+    }
+    if (isMobileSidebarOpen) {
       isMobileSidebarOpen = false;
     }
   }
@@ -48,7 +76,11 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <div class="flex h-dvh w-full max-w-full flex-col overflow-hidden bg-[#0a0a0a] text-zinc-100">
-  <HomeTopBar {hub} onToggleSidebar={handleToggleSidebar} />
+  <HomeTopBar
+    {hub}
+    sidebarOpen={mediaQueryManager.maxMd ? isMobileSidebarOpen : !isDesktopCollapsed}
+    onToggleSidebar={handleToggleSidebar}
+  />
 
   <div class="flex min-h-0 flex-1 overflow-hidden">
     <HomeSidebar
@@ -58,12 +90,20 @@
       onCloseMobile={() => (isMobileSidebarOpen = false)}
     />
 
-    <main class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto immich-scrollbar px-3 pt-2 pb-22 sm:px-6 md:pb-8">
+    <main
+      class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain immich-scrollbar pt-2 pb-[calc(5.25rem_+_env(safe-area-inset-bottom,0px))] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:pb-8"
+    >
       <div class="mx-auto w-full max-w-[1600px] min-w-0">
         {@render children?.()}
       </div>
     </main>
   </div>
 
-  <HomeMobileNav {hub} />
+  <HomeMobileNav
+    {hub}
+    moreOpen={isMobileMoreOpen}
+    onToggleMore={handleToggleMobileMore}
+    onCloseMore={() => (isMobileMoreOpen = false)}
+    onOpenSidebar={handleOpenMobileSidebar}
+  />
 </div>

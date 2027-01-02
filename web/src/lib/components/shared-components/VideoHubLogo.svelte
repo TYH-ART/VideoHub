@@ -10,8 +10,6 @@
 
   const { variant = 'icon', size = 'medium', class: className = '' }: Props = $props();
 
-  const uid = $props.id();
-
   const iconSizeClasses: Record<Size, string> = {
     tiny: 'h-8 w-8',
     small: 'h-10 w-10',
@@ -40,40 +38,14 @@
   };
 </script>
 
-{#snippet playIcon(svgClass: string, decorative: boolean)}
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 64 64"
-    fill="none"
-    class={svgClass}
-    role={decorative ? undefined : 'img'}
-    aria-label={decorative ? undefined : 'VideoHub'}
+{#snippet playIcon(imgClass: string, decorative: boolean)}
+  <img
+    src="/videohub-v-192.png"
+    alt={decorative ? '' : 'VideoHub'}
     aria-hidden={decorative ? 'true' : undefined}
-  >
-    <defs>
-      <linearGradient id="vh-grad-{uid}" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#1e83f7" />
-        <stop offset="38%" stop-color="#ed79b5" />
-        <stop offset="72%" stop-color="#fa2921" />
-        <stop offset="100%" stop-color="#ffb400" />
-      </linearGradient>
-      <linearGradient id="vh-accent-{uid}" x1="16" y1="58" x2="58" y2="28" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#18c249" stop-opacity="0.92" />
-        <stop offset="100%" stop-color="#1e83f7" stop-opacity="0" />
-      </linearGradient>
-    </defs>
-    <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#vh-grad-{uid})" />
-    <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#vh-accent-{uid})" />
-    <path
-      d="M20 4H44C52.8366 4 60 11.1634 60 20V24C48 15 32 13 14 21C10.2 22.7 6.8 24.8 4 27V20C4 11.1634 11.1634 4 20 4Z"
-      fill="white"
-      fill-opacity="0.16"
-    />
-    <path
-      d="M25.5 21.4C25.5 19.3 27.8 18.1 29.6 19.2L46.1 29.8C47.7 30.8 47.7 33.2 46.1 34.2L29.6 44.8C27.8 45.9 25.5 44.7 25.5 42.6V21.4Z"
-      fill="white"
-    />
-  </svg>
+    draggable="false"
+    class="{imgClass} object-contain"
+  />
 {/snippet}
 
 {#if variant === 'inline'}

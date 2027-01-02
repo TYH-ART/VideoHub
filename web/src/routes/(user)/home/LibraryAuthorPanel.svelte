@@ -46,11 +46,15 @@
   const batchSize = $derived(Math.max(24, display.batch || 72));
   const gridVars = $derived(getResponsiveGridVars((base) => display.columns(base), display.density));
   const isPinned = $derived(Boolean(hub.author && hub.pinned.includes(hub.author)));
-  const activeSource = $derived<SourceFilter>(
-    hub.source === 'bilibili' || hub.source === 'douyin' || hub.source === 'youtube' || hub.source === 'other'
-      ? hub.source
-      : 'all',
-  );
+  const directorySources = $derived.by(() => {
+    const sources: SourceFilter[] = ['all', 'bilibili', 'douyin', 'youtube'];
+    for (const id of ['x', 'instagram', 'other'] as const) {
+      if (hub.source === id || hub.clips.some((clip) => clip.source === id && !organizer.hidden(clip.id)))
+        sources.push(id);
+    }
+    return sources;
+  });
+  const activeSource = $derived(directorySources.find((source) => source === hub.source) ?? 'all');
   const headerAvatarUrl = $derived(hub.author ? artwork.avatar(hub.author) : '');
 
   $effect(() => {
@@ -156,12 +160,6 @@
   });
 
   const isContinuousActive = $derived(continuousIds.length > 0 && activeQueueIndex !== -1 && hub.selected !== null);
-  const directorySources = $derived<SourceFilter[]>(
-    hub.clips.some((clip) => !organizer.hidden(clip.id) && clip.source === 'other') || activeSource === 'other'
-      ? ['all', 'bilibili', 'douyin', 'youtube', 'other']
-      : ['all', 'bilibili', 'douyin', 'youtube'],
-  );
-
   $effect(() => {
     void hub.author;
     watchFilter = 'all';
@@ -305,7 +303,9 @@
   }}
 />
 
-<section class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3.5 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:px-8">
+<section
+  class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3.5 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:px-8"
+>
   {#if !hub.author}
     <div class="flex min-w-0 items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2 scrollbar-hidden flex-nowrap overflow-x-auto">
@@ -342,7 +342,9 @@
         {/each}
       </div>
 
-      <span class="shrink-0 rounded-full border border-white/10 bg-[#141717] px-2.5 py-1 text-xs text-zinc-400 tabular-nums">
+      <span
+        class="shrink-0 rounded-full border border-white/10 bg-[#141717] px-2.5 py-1 text-xs text-zinc-400 tabular-nums"
+      >
         {authorDirectory.length} 位作者
       </span>
     </div>
@@ -521,7 +523,11 @@
             stroke-width="1.8"
             aria-hidden="true"
           >
-            <path stroke-linecap="round" stroke-linejoin="round" d="m15 4.5 4.5 4.5-3.2 3.2.8 4.8-3.6-3.6-5.5 5.5v-2l3.5-3.5-3.6-3.6 4.8.8L15 4.5Z" />
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="m15 4.5 4.5 4.5-3.2 3.2.8 4.8-3.6-3.6-5.5 5.5v-2l3.5-3.5-3.6-3.6 4.8.8L15 4.5Z"
+            />
           </svg>
           <span>{isPinned ? '已置顶' : '置顶作者'}</span>
         </button>

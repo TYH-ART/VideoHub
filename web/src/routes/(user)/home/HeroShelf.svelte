@@ -10,7 +10,6 @@
     mdiBookmarkOutline,
     mdiChevronLeft,
     mdiChevronRight,
-    mdiFilmstrip,
     mdiHeart,
     mdiHeartOutline,
     mdiImageMultipleOutline,
@@ -21,7 +20,6 @@
     mdiRefresh,
     mdiStar,
     mdiVideoOffOutline,
-    mdiViewGridOutline,
   } from '@mdi/js';
   import { untrack } from 'svelte';
   import ClipCard, {
@@ -33,8 +31,10 @@
     isSlideshowClip,
     readVideoHubMeta,
   } from './ClipCard.svelte';
+  import PlatformIcon from './PlatformIcon.svelte';
   import { artwork } from './artwork.svelte.ts';
   import { display } from './display.svelte.ts';
+  import { getSourceLabel } from './library-helpers.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
 
@@ -66,36 +66,14 @@
   let loadedBatches = $state(1);
   let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
 
-  const SOURCE_TABS = [
-    { id: 'all', label: '综合' },
-    { id: 'bilibili', label: '哔哩哔哩' },
-    { id: 'douyin', label: '抖音' },
-    { id: 'youtube', label: 'YouTube' },
-  ];
-
   const PLATFORM_SECTIONS = [
     { id: 'bilibili', label: '哔哩哔哩', portrait: false },
     { id: 'douyin', label: '抖音', portrait: true },
     { id: 'youtube', label: 'YouTube', portrait: false },
+    { id: 'x', label: 'X', portrait: false },
+    { id: 'instagram', label: 'Instagram', portrait: true },
     { id: 'other', label: '其他', portrait: false },
   ];
-
-  function getSourceLabel(source: string): string {
-    switch (source) {
-      case 'bilibili': {
-        return '哔哩哔哩';
-      }
-      case 'douyin': {
-        return '抖音';
-      }
-      case 'youtube': {
-        return 'YouTube';
-      }
-      default: {
-        return '其他';
-      }
-    }
-  }
 
   function resolveAuthor(clip: Clip): string {
     return organizer.author(clip.id).trim() || clip.author.trim();
@@ -120,7 +98,7 @@
         return dimensions.height > dimensions.width;
       }
     }
-    return clip.source === 'douyin';
+    return clip.source === 'douyin' || clip.source === 'instagram';
   }
 
   function isLikelyBlackCover(clip: Clip): boolean {
@@ -333,10 +311,12 @@
   const visibleSinglePlatformClips = $derived(filteredSinglePlatformClips.slice(0, visibleLimit));
   const hasMoreSinglePlatform = $derived(visibleLimit < filteredSinglePlatformClips.length);
   const activePlatformLabel = $derived(getSourceLabel(hub.source));
+  const isPortraitPlatform = $derived(hub.source === 'douyin' || hub.source === 'instagram');
 
   $effect(() => {
     void hub.source;
     platformFilter = 'all';
+    heroIndex = 0;
   });
 
   $effect(() => {
@@ -389,12 +369,6 @@
     detectedHeroPortrait = null;
   });
 
-  function selectSourceTab(sourceId: string) {
-    hub.source = sourceId;
-    platformFilter = 'all';
-    heroIndex = 0;
-  }
-
   function prevHero(event: MouseEvent) {
     event.stopPropagation();
     if (heroClips.length <= 1) {
@@ -432,92 +406,7 @@
   }
 </script>
 
-{#snippet platformIcon(source: string, sizeClass = 'size-5')}
-  {#if source === 'bilibili'}
-    <svg viewBox="0 0 24 24" fill="none" class={sizeClass} aria-hidden="true">
-      <path d="M7.5 4.2L10 6.8M16.5 4.2L14 6.8" stroke="#FB7299" stroke-width="2" stroke-linecap="round" />
-      <rect x="3" y="6.8" width="18" height="13" rx="3.4" stroke="#FB7299" stroke-width="2" />
-      <path d="M8.5 11.4V14.2M15.5 11.4V14.2" stroke="#FB7299" stroke-width="2.1" stroke-linecap="round" />
-    </svg>
-  {:else if source === 'douyin'}
-    <svg viewBox="0 0 24 24" fill="none" class={sizeClass} aria-hidden="true">
-      <path
-        d="M14.2 3.5V14.2A3.6 3.6 0 1 1 10.6 10.6"
-        stroke="#25F4EE"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        transform="translate(-0.8 0)"
-      />
-      <path
-        d="M14.2 3.5C14.7 6.1 16.5 7.9 19.2 8.2"
-        stroke="#25F4EE"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        transform="translate(-0.8 0)"
-      />
-      <path
-        d="M14.2 3.5V14.2A3.6 3.6 0 1 1 10.6 10.6"
-        stroke="#FE2C55"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        transform="translate(0.8 0.4)"
-      />
-      <path
-        d="M14.2 3.5C14.7 6.1 16.5 7.9 19.2 8.2"
-        stroke="#FE2C55"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        transform="translate(0.8 0.4)"
-      />
-      <path
-        d="M14.2 3.5V14.2A3.6 3.6 0 1 1 10.6 10.6M14.2 3.5C14.7 6.1 16.5 7.9 19.2 8.2"
-        stroke="#FFFFFF"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
-  {:else if source === 'youtube'}
-    <svg viewBox="0 0 24 24" fill="none" class={sizeClass} aria-hidden="true">
-      <rect x="2" y="5" width="20" height="14" rx="4" fill="#FF1A1A" />
-      <path d="M10 9L15.6 12L10 15V9Z" fill="#FFFFFF" />
-    </svg>
-  {:else}
-    <Icon icon={mdiFilmstrip} size="1.2rem" class="text-zinc-300" aria-hidden />
-  {/if}
-{/snippet}
-
 <div class="space-y-6 pb-8">
-  <nav aria-label="平台切换" class="flex items-center gap-2 border-b border-white/8">
-    <div role="tablist" aria-label="视频平台" class="flex scrollbar-hidden items-center gap-3 overflow-x-auto sm:gap-4">
-      {#each SOURCE_TABS as tab (tab.id)}
-        <button
-          type="button"
-          role="tab"
-          aria-label={tab.label}
-          title={tab.label}
-          aria-selected={hub.source === tab.id}
-          onclick={() => selectSourceTab(tab.id)}
-          class={[
-            'relative inline-flex size-11 shrink-0 items-center justify-center transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white',
-            hub.source === tab.id ? 'font-semibold text-white' : 'font-medium text-zinc-400 hover:text-zinc-100',
-          ]}
-        >
-          {#if tab.id === 'all'}
-            <Icon icon={mdiViewGridOutline} size="1.35rem" aria-hidden />
-          {:else}
-            {@render platformIcon(tab.id, 'size-6')}
-          {/if}
-          {#if hub.source === tab.id}
-            <span class="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-white"></span>
-          {/if}
-        </button>
-      {/each}
-    </div>
-  </nav>
-
   {#if hub.assembling || (hub.loading && visibleClips.length === 0)}
     <div class="space-y-6" aria-label="正在加载首页内容">
       <div class="hero-split grid grid-cols-1 gap-4">
@@ -799,7 +688,7 @@
         <section aria-label={section.label} class="space-y-3.5 pt-1">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              {@render platformIcon(section.id, 'size-5 sm:size-[22px]')}
+              <PlatformIcon source={section.id} sizeClass="size-5 sm:size-[22px]" />
               <h2 class="text-base font-semibold tracking-tight text-white sm:text-lg">{section.label}</h2>
               <span class="rounded-full bg-white/8 px-2 py-0.5 text-[11px] font-medium text-zinc-400 tabular-nums">
                 {section.clips.length}
@@ -976,13 +865,13 @@
 
       {#if filteredSinglePlatformClips.length > 0}
         <div
-          class={hub.source === 'douyin' ? 'shelf-grid shelf-grid-portrait' : 'shelf-grid shelf-grid-landscape'}
-          style:--cols-md={hub.source === 'douyin' ? portraitMdCols : landscapeMdCols}
-          style:--cols-lg={hub.source === 'douyin' ? portraitLgCols : landscapeLgCols}
-          style:--cols-xl={hub.source === 'douyin' ? portraitCols : landscapeCols}
+          class={isPortraitPlatform ? 'shelf-grid shelf-grid-portrait' : 'shelf-grid shelf-grid-landscape'}
+          style:--cols-md={isPortraitPlatform ? portraitMdCols : landscapeMdCols}
+          style:--cols-lg={isPortraitPlatform ? portraitLgCols : landscapeLgCols}
+          style:--cols-xl={isPortraitPlatform ? portraitCols : landscapeCols}
         >
           {#each visibleSinglePlatformClips as clip (clip.id)}
-            <ClipCard {hub} {clip} portrait={hub.source === 'douyin'} />
+            <ClipCard {hub} {clip} portrait={isPortraitPlatform} />
           {/each}
         </div>
 
@@ -1040,7 +929,7 @@
         >
           <div class="flex max-w-sm flex-col items-center gap-3.5">
             <div class="flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
-              {@render platformIcon(hub.source, 'size-7')}
+              <PlatformIcon source={hub.source} sizeClass="size-7" />
             </div>
             <div class="space-y-1">
               <h3 class="text-base font-semibold text-white">
@@ -1050,7 +939,7 @@
               </h3>
               <p class="text-sm text-zinc-400">
                 {hub.query.trim()
-                  ? '可以尝试修改搜索关键词，或返回综合视图浏览全部内容'
+                  ? '可以尝试修改搜索关键词，或返回首页视图浏览全部内容'
                   : `当前媒体库暂无${activePlatformLabel}来源视频，导入同步后将在此展示`}
               </p>
             </div>
@@ -1068,10 +957,10 @@
               {/if}
               <button
                 type="button"
-                onclick={() => selectSourceTab('all')}
+                onclick={() => hub.navigate('home')}
                 class="rounded-full border border-white/14 bg-white/8 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-white/16"
               >
-                返回综合
+                返回首页
               </button>
               <button
                 type="button"

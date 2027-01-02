@@ -12,6 +12,7 @@
     mdiRefresh,
     mdiViewGridOutline,
   } from '@mdi/js';
+  import { page } from '$app/state';
   import HubMark from '../home/HubMark.svelte';
   import type { VideoHubController } from './videohub-state.svelte.ts';
   import { FILTER_OPTIONS, type VideoHubFilter } from './videohub.ts';
@@ -71,7 +72,11 @@
   class="pointer-events-none absolute inset-x-0 top-0 z-30 bg-linear-to-b from-black/88 via-black/48 to-transparent pr-3 pt-[env(safe-area-inset-top,0px)] pb-5 sm:pr-5"
 >
   <div class="flex w-full items-center justify-between gap-2">
-    <HubMark testId="back-home" />
+    {#if page.state && 'hubBack' in page.state && page.state.hubBack}
+      <HubMark testId="back-home" label="返回上一级" action={() => globalThis.history.back()} />
+    {:else}
+      <HubMark testId="back-home" />
+    {/if}
 
     <div class="pointer-events-auto relative flex justify-center sm:hidden">
       <button
@@ -164,9 +169,7 @@
             }}
             class={[
               'inline-flex shrink-0 items-center gap-1 px-2 py-2 text-xs font-medium transition-colors duration-200',
-              controller.activeFilter === option.id
-                ? 'font-semibold text-white'
-                : 'text-white/70 hover:text-white',
+              controller.activeFilter === option.id ? 'font-semibold text-white' : 'text-white/70 hover:text-white',
             ]}
           >
             <Icon icon={icons[option.id]} size="1.15rem" aria-hidden />

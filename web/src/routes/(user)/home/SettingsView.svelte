@@ -10,6 +10,7 @@
     mdiRefresh,
   } from '@mdi/js';
   import AuthorSettings from './AuthorSettings.svelte';
+  import LibrarySourceIcon from './LibrarySourceIcon.svelte';
   import {
     AVATAR_MODE_OPTIONS,
     DEFAULT_AVATAR_MODE,
@@ -17,6 +18,7 @@
     DISPLAY_CARD_FIELDS,
     MAX_DISPLAY_DENSITY,
     MIN_DISPLAY_DENSITY,
+    OPTIONAL_PLATFORM_FIELDS,
     display,
   } from './display.svelte.ts';
   import { INFO_FIELDS, info } from './info.svelte.ts';
@@ -57,6 +59,8 @@
 
   const hasCustomDisplay = $derived(
     display.navMode !== 'stacked' ||
+      display.platformX ||
+      display.platformInstagram ||
       display.density !== DEFAULT_DISPLAY_DENSITY ||
       display.avatarMode !== DEFAULT_AVATAR_MODE ||
       !display.date ||
@@ -87,6 +91,17 @@
     { id: 'stacked', name: '上图下字' },
   ] as const;
   const showNavMode = $derived(matchesKeywords('外观布局 导航样式 顶栏 底栏 仅文字 名字 仅图标 上图下字'));
+  const visiblePlatformFields = $derived(
+    OPTIONAL_PLATFORM_FIELDS.filter((field) =>
+      matchesKeywords(
+        '外观布局 顶栏 平台 导航 可选平台 开关',
+        field.id === 'x' ? 'twitter' : 'ins',
+        field.id,
+        field.label,
+        field.description,
+      ),
+    ),
+  );
   const showDensityRow = $derived(matchesKeywords('外观布局 布局密度 缩放 列数 每批 加载数量 density'));
   const showAvatarModeRow = $derived(matchesKeywords('外观布局 头像模式 仅真实图片 全部显示 不显示 avatar 头像'));
   const visibleCardFields = $derived(
@@ -96,7 +111,11 @@
   );
   const showAppearanceGroup = $derived(
     (isSearching || activeGroup === 'all' || activeGroup === 'appearance') &&
-      (showNavMode || showDensityRow || showAvatarModeRow || visibleCardFields.length > 0),
+      (showNavMode ||
+        visiblePlatformFields.length > 0 ||
+        showDensityRow ||
+        showAvatarModeRow ||
+        visibleCardFields.length > 0),
   );
 
   const discoveryOptions = [
@@ -369,6 +388,32 @@
                     >
                       {opt.name}
                     </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+            {#if visiblePlatformFields.length > 0}
+              <div class="space-y-2.5 px-4 py-4 sm:px-5">
+                <div class="space-y-0.5">
+                  <p class="text-sm font-medium text-zinc-100">顶栏平台入口</p>
+                  <p class="text-xs text-zinc-400">默认显示哔哩哔哩、抖音、YouTube，可按需开启更多平台</p>
+                </div>
+                <div class="divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-[#0d0d0d]">
+                  {#each visiblePlatformFields as field (field.id)}
+                    <div class="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <LibrarySourceIcon source={field.id} class="size-4.5 shrink-0" />
+                        <div class="min-w-0">
+                          <span id={`display-platform-${field.id}`} class="block text-sm font-medium text-zinc-100">
+                            {field.label}
+                          </span>
+                          <span class="block text-xs text-zinc-500">{field.description}</span>
+                        </div>
+                      </div>
+                      {@render toggleSwitch(display[field.key], `display-platform-${field.id}`, () =>
+                        display.toggle(field.key),
+                      )}
+                    </div>
                   {/each}
                 </div>
               </div>

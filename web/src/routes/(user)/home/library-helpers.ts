@@ -2,7 +2,7 @@ import { normalizeSearchString } from '#lib/utils/string-utils.ts';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Clip } from './model.svelte.ts';
 
-export type SourceFilter = 'all' | 'bilibili' | 'douyin' | 'youtube' | 'other';
+export type SourceFilter = 'all' | 'bilibili' | 'douyin' | 'youtube' | 'x' | 'instagram' | 'other';
 export type PlatformRecordFilter = 'all' | 'liked' | 'saved';
 export type PreferenceFilter = 'all' | '1' | '2' | '0';
 export type ViewMode = 'grid' | 'list';
@@ -62,7 +62,10 @@ export const SORT_OPTIONS: Array<{ id: SortOption; label: string }> = [
   { id: 'title-asc', label: '标题排序' },
 ];
 
-export function getResponsiveGridVars(columnsFn: (base: number) => number, density: number): {
+export function getResponsiveGridVars(
+  columnsFn: (base: number) => number,
+  density: number,
+): {
   mobile: number;
   sm: number;
   lg: number;
@@ -110,6 +113,8 @@ const SOURCE_LABELS: Record<string, string> = {
   bilibili: '哔哩哔哩',
   douyin: '抖音',
   youtube: 'YouTube',
+  x: 'X',
+  instagram: 'Instagram',
   other: '其他',
 };
 
@@ -145,7 +150,11 @@ export function getPublishedTimestamp(clip: Clip): number {
 export function getClipTimestamp(clip: Clip): number {
   const meta = getVideoHubMeta(clip);
   const raw =
-    meta?.published || clip.asset?.exifInfo?.dateTimeOriginal || clip.asset?.fileCreatedAt || clip.asset?.createdAt || '';
+    meta?.published ||
+    clip.asset?.exifInfo?.dateTimeOriginal ||
+    clip.asset?.fileCreatedAt ||
+    clip.asset?.createdAt ||
+    '';
   if (!raw) {
     return 0;
   }

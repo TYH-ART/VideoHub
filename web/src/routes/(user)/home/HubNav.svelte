@@ -10,6 +10,7 @@
     mdiStarOutline,
   } from '@mdi/js';
   import { onDestroy } from 'svelte';
+  import { goto } from '$app/navigation';
   import QuickShelf from './QuickShelf.svelte';
   import { display } from './display.svelte.ts';
   import type { HubModel } from './model.svelte.ts';
@@ -19,7 +20,7 @@
     { id: 'home', label: '首页', icon: mdiHomeOutline },
     { id: 'feed', label: '刷视频', icon: mdiPlayCircleOutline },
     { id: 'cinema', label: '影视', icon: mdiMovieOpenOutline },
-    { id: 'library', label: '视频库', icon: mdiPlayBoxMultipleOutline },
+    { id: 'library', label: '管理', icon: mdiPlayBoxMultipleOutline },
     { id: 'favorites', label: '收藏', icon: mdiStarOutline },
     { id: 'history', label: '历史', icon: mdiClockTimeFourOutline },
   ] as const;
@@ -69,7 +70,7 @@
             : Route.hub() + '?view=' + entry.id}
         aria-label={entry.label}
         title={display.navMode === 'icon' ? entry.label : undefined}
-        aria-current={hub.view === entry.id ? 'page' : undefined}
+        aria-current={hub.view === entry.id && (entry.id !== 'home' || hub.source === 'all') ? 'page' : undefined}
         onkeydown={(e) => {
           if (section === 'right' && e.key === 'ArrowDown') {
             e.preventDefault();
@@ -78,9 +79,14 @@
           }
         }}
         onclick={(event) => {
-          if (entry.id === 'feed' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           close();
+          if (entry.id === 'feed') {
+            void goto(Route.videohub(), { state: { hubBack: true } });
+            return;
+          }
+          if (entry.id === 'home' && event.detail === 2) hub.homeRevision++;
           hub.navigate(entry.id);
         }}
       >

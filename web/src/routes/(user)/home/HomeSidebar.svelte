@@ -11,21 +11,7 @@
   let query = $state('');
   let limit = $state(40);
   const unassigned = $derived(collectUnassignedClips(hub.clips, hub.source).length);
-  const entries = $derived.by(() => {
-    if (hub.source !== 'all') return authorOrders.getSortedAuthors(hub.clips, hub.source);
-    const index = new Map<string, { name: string; count: number; cover: string }>();
-    for (const clip of hub.clips) {
-      if (!clip.author) continue;
-      const entry = index.get(clip.author);
-      if (entry) entry.count++;
-      else index.set(clip.author, { name: clip.author, count: 1, cover: clip.cover });
-    }
-    const pins = new Set(hub.pinned);
-    return [
-      ...hub.pinned.flatMap((name) => index.get(name) ?? []),
-      ...[...index.values()].filter((entry) => !pins.has(entry.name)).sort((a, b) => b.count - a.count),
-    ];
-  });
+  const entries = $derived(authorOrders.getSortedAuthors(hub.clips, hub.source));
   const filtered = $derived(entries.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase())));
   $effect(() => {
     void hub.source;
@@ -38,12 +24,9 @@
   aria-label="作者侧栏"
   class="absolute inset-y-0 left-0 z-20 flex w-[min(264px,85vw)] shrink-0 flex-col gap-2 border-r border-white/[0.06] bg-[#0d0d10] px-3 py-4 pl-[max(.75rem,env(safe-area-inset-left))] md:static md:w-48 md:bg-transparent lg:w-56"
 >
-  <section
-    aria-label={hub.source === 'all' ? '全部作者' : getSourceLabel(hub.source) + '作者'}
-    class="flex h-full min-h-0 flex-col gap-2"
-  >
+  <section aria-label={getSourceLabel(hub.source) + '作者'} class="flex h-full min-h-0 flex-col gap-2">
     <h2 class="px-2 text-xs font-semibold tracking-wide text-zinc-400">
-      {hub.source === 'all' ? '全部作者' : getSourceLabel(hub.source) + '作者'}
+      {getSourceLabel(hub.source) + '作者'}
     </h2>
     <input
       type="search"

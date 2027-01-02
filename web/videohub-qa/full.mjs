@@ -340,7 +340,7 @@ async function verifyPlatformFiltersInHome(page, sourceLabel) {
 
   const allTab = filterTablist.getByRole('tab', { name: /^全部/ }).first();
   await allTab.click();
-  await waitForCondition(async () => ({ done: (await allTab.getAttribute('aria-selected')) === 'true' }), 4000);
+  await waitForCondition(async () => ({ done: (await allTab.getAttribute('aria-current')) === 'true' }), 4000);
 }
 
 async function verifyPlatformAuthorsInSidebar(page, sourceLabel, requireNonEmpty) {
@@ -375,7 +375,7 @@ async function verifyHomeSourcesAndTabs(page, shotsDir) {
   await page.screenshot({ path: path.join(shotsDir, 'full-home.png') });
 
   const sidebar = page.locator('header:has([data-hub-mark])');
-  await page.locator('aside[aria-label="作者侧栏"] section[aria-label="全部作者"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('aside[aria-label="作者侧栏"]').waitFor({ state: 'detached', timeout: 5000 });
 
   const tablist = page.locator('[role="tablist"][aria-label="视频平台"]');
   for (const label of ['哔哩哔哩', '抖音', 'YouTube']) {
@@ -428,10 +428,10 @@ async function verifyHomeSourcesAndTabs(page, shotsDir) {
     }
   }
 
-  const allTab = tablist.getByRole('tab', { name: '综合', exact: true }).first();
+  const allTab = sidebar.getByRole('link', { name: '首页', exact: true });
   await allTab.click();
   await page.locator('section[aria-label="哔哩哔哩"]').waitFor({ state: 'visible', timeout: 6000 });
-  await page.locator('aside[aria-label="作者侧栏"] section[aria-label="全部作者"]').waitFor({ state: 'visible', timeout: 6000 });
+  await page.locator('aside[aria-label="作者侧栏"]').waitFor({ state: 'detached', timeout: 6000 });
 }
 
 async function readOverlayVideoState(page) {
@@ -673,10 +673,10 @@ async function selectLibraryDropdownOption(page, triggerPattern, optionText, exp
 
 async function verifyLibraryCount(page, shotsDir) {
   const sidebar = page.locator('header:has([data-hub-mark])');
-  const libraryButton=sidebar.getByRole('link',{name:'视频库',exact:true});
+  const libraryButton=sidebar.getByRole('link',{name:'管理',exact:true});
   await libraryButton.waitFor({ state: 'visible', timeout: 8000 });
   await libraryButton.click();
-  await sidebar.locator('a[aria-current="page"]', { hasText: '视频库' }).waitFor({ state: 'visible', timeout: 10_000 });
+  await sidebar.locator('a[aria-current="page"]', { hasText: '管理' }).waitFor({ state: 'visible', timeout: 10_000 });
   await getLibraryDropdownTrigger(page, '来源').waitFor({ state: 'visible', timeout: 10_000 });
 
   const countResult = await waitForCondition(async () => {

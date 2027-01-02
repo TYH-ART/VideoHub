@@ -1,11 +1,11 @@
+import { test } from '#test/unit/fixtures.ts';
 import { tick } from 'svelte';
-import { expect, test, vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import '../../../app.css';
 import VideoHubTopBar from '../videohub/VideoHubTopBar.svelte';
 import { VideoHubController } from '../videohub/videohub-state.svelte.ts';
-import HeroShelf from './HeroShelf.svelte';
 import HomeShell from './HomeShell.svelte';
 import HomeTopBar from './HomeTopBar.svelte';
 import { display } from './display.svelte.ts';
@@ -24,20 +24,17 @@ for (const width of [390, 834, 1440]) {
     expect(x + size / 2).toBe(width < 640 ? 32 : 38);
     expect(y + size / 2).toBe(width < 640 ? 28 : 32);
     expect(mark.element().textContent?.trim()).toBe('');
-    const wasOpen = hub.authorsOpen;
+    const back = vi.spyOn(hub, 'back');
     await mark.click();
-    await expect.poll(() => hub.authorsOpen).toBe(!wasOpen);
+    expect(back).toHaveBeenCalledOnce();
     expect(navigate).not.toHaveBeenCalled();
-    await mark.dblClick();
-    expect(hub.homeRevision).toBe(1);
-    expect(hub.authorsOpen).toBe(!wasOpen);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     expect(page.getByRole('link', { name: '导入' }).element().textContent?.trim()).toBe('');
     hub.view = 'library';
     await tick();
 
     await mark.click();
-    expect(navigate).toHaveBeenCalledWith('home');
+    expect(navigate).toHaveBeenCalledWith('home', 'all');
     await home.unmount();
     const feed = await render(VideoHubTopBar, { controller: new VideoHubController() });
     expect(rect().x).toBe(x);
@@ -48,10 +45,13 @@ for (const width of [390, 834, 1440]) {
     hub.destroy();
   });
 }
-test('keeps accessible names for icon-only platform filters', async () => {
+test('keeps accessible names for icon-only platform filters', async ({ router }) => {
+  await router.goto('/home');
   const hub = new HubModel();
-  await render(HeroShelf, { hub });
-  for (const [id, label] of Object.entries({ all: '综合', bilibili: '哔哩哔哩', douyin: '抖音', youtube: 'YouTube' })) {
+  await hub.load();
+  await render(HomeTopBar, { hub });
+  expect(document.querySelectorAll('header [role="tab"]')).toHaveLength(3);
+  for (const [id, label] of Object.entries({ bilibili: '哔哩哔哩', douyin: '抖音', youtube: 'YouTube' })) {
     const button = page.getByRole('tab', { name: label, exact: true });
     expect(button.element().textContent?.trim()).toBe('');
     await button.click();
@@ -60,12 +60,20 @@ test('keeps accessible names for icon-only platform filters', async () => {
   hub.destroy();
 });
 
-test('limits the author sidebar to home and previews collections and history', async () => {
+test('limits the author sidebar to the three primary platforms and previews collections and history', async () => {
   await page.viewport(1280, 800);
   const hub = new HubModel();
   hub.authorsOpen = true;
   await render(HomeShell, { hub });
-  await expect.element(page.getByRole('complementary', { name: '作者侧栏' })).toBeVisible();
+  for (const source of ['all', 'x', 'instagram', 'other', 'bilibili', 'douyin', 'youtube']) {
+    hub.source = source;
+    await tick();
+    expect(Boolean(document.querySelector('aside'))).toBe(['bilibili', 'douyin', 'youtube'].includes(source));
+  }
+  hub.source = 'all';
+  await tick();
+  expect(document.querySelector('aside')).toBeNull();
+  hub.source = 'douyin';
   for (const view of ['history', 'favorites', 'cinema', 'library', 'settings', 'author', 'import', 'trash']) {
     hub.view = view;
     await tick();
@@ -84,13 +92,40 @@ test('switches labels and icons without changing accessible names', async () => 
   await page.viewport(1024, 768);
   const hub = new HubModel();
   await render(HomeTopBar, { hub });
-  const link = page.getByRole('link', { name: '视频库' });
+  const link = page.getByRole('link', { name: '管理' });
   for (const mode of ['icon', 'text', 'stacked'] as const) {
     display.setNavMode(mode);
     await tick();
-    expect(link.element().textContent?.trim()).toBe(mode === 'icon' ? '' : '视频库');
+    expect(link.element().textContent?.trim()).toBe(mode === 'icon' ? '' : '管理');
     expect(!!link.element().querySelector('svg')).toBe(mode !== 'text');
   }
   display.reset();
+  hub.destroy();
+});
+
+test('optional entries follow settings and reset to the three defaults', async ({ router }) => {
+  await router.goto('/home');
+  await page.viewport(390, 844);
+  const hub = new HubModel();
+  await hub.load();
+  await render(HomeShell, { hub });
+  display.setField('platformX', true);
+  display.setField('platformInstagram', true);
+  await tick();
+  expect(document.querySelectorAll('header [role="tab"]')).toHaveLength(5);
+  for (const label of ['X', 'Instagram']) {
+    await page.getByRole('tab', { name: label, exact: true }).click();
+    expect(hub.source).toBe(label.toLowerCase());
+    expect(document.querySelector('aside')).toBeNull();
+  }
+  display.reset();
+  await tick();
+  expect(document.querySelectorAll('header [role="tab"]')).toHaveLength(3);
+  await page.getByRole('tab', { name: '抖音', exact: true }).click();
+  await page.getByRole('button', { name: '全部作者' }).click();
+  await expect.element(page.getByRole('complementary', { name: '作者侧栏' })).toBeVisible();
+  await page.getByRole('link', { name: '首页', exact: true }).click();
+  expect(hub.source).toBe('all');
+  expect(document.querySelector('aside')).toBeNull();
   hub.destroy();
 });

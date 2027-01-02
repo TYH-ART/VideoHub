@@ -91,12 +91,22 @@ describe('HubModel', () => {
 
     let resolvePage2!: (value: {
       json: {
-        assets: { count: number; items: ReturnType<typeof makeVideoAsset>[]; nextPage: string | null; nextCursor: null };
+        assets: {
+          count: number;
+          items: ReturnType<typeof makeVideoAsset>[];
+          nextPage: string | null;
+          nextCursor: null;
+        };
       };
     }) => void;
     const page2Promise = new Promise<{
       json: {
-        assets: { count: number; items: ReturnType<typeof makeVideoAsset>[]; nextPage: string | null; nextCursor: null };
+        assets: {
+          count: number;
+          items: ReturnType<typeof makeVideoAsset>[];
+          nextPage: string | null;
+          nextCursor: null;
+        };
       };
     }>((resolve) => {
       resolvePage2 = resolve;
@@ -665,6 +675,25 @@ describe('HubModel', () => {
     expect(hub.query).toBe('');
     globalThis.history.replaceState(null, '', previousUrl);
 
+    hub.destroy();
+  });
+
+  test('returns to a linked author’s platform and recognizes optional source folders', async ({ router, data }) => {
+    await router.goto('/home?view=author&source=bilibili&author=example');
+    await authManager.load();
+    data.addAssets([
+      makeVideoAsset({ id: 'x-example', originalPath: '/videohub/twitter/demo/example.mp4' }),
+      makeVideoAsset({ id: 'ig-example', originalPath: '/videohub/Instagram/demo/example.mp4' }),
+    ]);
+    const hub = new HubModel();
+    await hub.load();
+    expect(hub.clips.map((clip) => clip.source).sort()).toEqual(['instagram', 'x']);
+    hub.back();
+    expect(hub.view).toBe('home');
+    expect(hub.source).toBe('bilibili');
+    expect(hub.hasAuthorPanel).toBe(true);
+    hub.navigate('home');
+    expect(hub.hasAuthorPanel).toBe(false);
     hub.destroy();
   });
 

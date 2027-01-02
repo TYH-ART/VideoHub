@@ -92,7 +92,7 @@ const VALID_VIEWS = new Set([
   'import',
   'trash',
 ]);
-const VALID_SOURCES = new Set(['all', 'bilibili', 'douyin', 'youtube', 'other']);
+const VALID_SOURCES = new Set(['all', 'bilibili', 'douyin', 'youtube', 'x', 'instagram', 'other']);
 const MAX_DEFAULT_PINNED = 3;
 const LABELED_AUTHOR_PATTERN = /^(?:up主|作者)\s*[:：]\s*(.+)$/i;
 const DURATION_HMS_PATTERN = /^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/;
@@ -124,7 +124,7 @@ function getFileStem(asset: AssetResponseDto): string {
   return stripExtension(fileName);
 }
 
-function detectSource(originalPath: string): 'bilibili' | 'douyin' | 'youtube' | 'other' {
+function detectSource(originalPath: string): 'bilibili' | 'douyin' | 'youtube' | 'x' | 'instagram' | 'other' {
   if (extractDouyinId(originalPath) !== null) {
     return 'douyin';
   }
@@ -138,6 +138,8 @@ function detectSource(originalPath: string): 'bilibili' | 'douyin' | 'youtube' |
   if (lowered.includes('youtube')) {
     return 'youtube';
   }
+  if (lowered.includes('instagram') || lowered.includes('ins')) return 'instagram';
+  if (lowered.includes('x') || lowered.includes('twitter')) return 'x';
   return 'other';
 }
 
@@ -268,7 +270,10 @@ function getCoverUrl(asset: AssetResponseDto): string {
   return getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Thumbnail, cacheKey: asset.thumbhash });
 }
 
-function buildClipFromAsset(asset: AssetResponseDto, source: 'bilibili' | 'douyin' | 'youtube' | 'other'): Clip {
+function buildClipFromAsset(
+  asset: AssetResponseDto,
+  source: 'bilibili' | 'douyin' | 'youtube' | 'x' | 'instagram' | 'other',
+): Clip {
   const vh = getAssetVideoHub(asset);
   const parsed = parseLabeledDescription(asset.exifInfo?.description || vh?.caption);
   const fileStem = getFileStem(asset);
@@ -459,7 +464,7 @@ export class HubModel {
   error = $state('');
   query = $state('');
   view = $state<string>('home');
-  authorsOpen = $state(typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
+  authorsOpen = $state(typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
   homeRevision = $state(0);
   favoriteFolder = $state('default');
   source = $state<string>('all');
@@ -624,10 +629,23 @@ export class HubModel {
     this.#detachListeners();
   }
 
+  get hasAuthorPanel(): boolean {
+    return this.view === 'home' && ['bilibili', 'douyin', 'youtube'].includes(this.source);
+  }
+
+  back(): void {
+    if (this.view === 'home' && this.source === 'all') return;
+    if (page.state && 'hubBack' in page.state && page.state.hubBack) {
+      globalThis.history.back();
+      return;
+    }
+    this.navigate('home', this.view === 'author' ? this.source : 'all');
+  }
+
   navigate(view: string, source?: string, author?: string): void {
     const nextView = normalizeView(view);
     if (nextView !== 'home') this.homeRevision = 0;
-    if (nextView !== 'home' && browser && window.matchMedia('(max-width: 767px)').matches) this.authorsOpen = false;
+    if (browser && window.matchMedia('(max-width: 767px)').matches) this.authorsOpen = false;
     const nextSource = source === undefined ? (nextView === 'author' ? this.source : 'all') : normalizeSource(source);
     const nextAuthor = nextView === 'author' ? (author === undefined ? this.author : author.trim()) : '';
 
@@ -1445,7 +1463,7 @@ export class HubModel {
 
   #pushNavigationUrl(nextUrl: URL): void {
     try {
-      void Promise.resolve(goto(nextUrl, { reset: false })).catch(() => {
+      void Promise.resolve(goto(nextUrl, { reset: false, state: { hubBack: true } })).catch(() => {
         this.#pushBrowserHistory(nextUrl);
       });
     } catch {
@@ -1465,6 +1483,7 @@ export class HubModel {
     const nextSource = normalizeSource(url.searchParams.get('source'));
     const nextAuthor = nextView === 'author' ? (url.searchParams.get('author') ?? '').trim() : '';
 
+    if (browser && window.matchMedia('(max-width: 767px)').matches) this.authorsOpen = false;
     this.view = nextView;
     this.source = nextSource;
     this.author = nextAuthor;

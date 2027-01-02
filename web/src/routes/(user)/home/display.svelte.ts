@@ -29,9 +29,22 @@ export const DISPLAY_CARD_FIELDS = [
   { key: 'progress', label: '显示观看进度', description: '在封面底部展示上次播放进度条' },
 ] as const;
 
+export const OPTIONAL_PLATFORM_FIELDS = [
+  { id: 'x', key: 'platformX', label: 'X', description: '在顶栏平台切换中显示 X 入口' },
+  { id: 'instagram', key: 'platformInstagram', label: 'Instagram', description: '在顶栏平台切换中显示 Instagram 入口' },
+] as const;
+
+export type OptionalPlatformId = (typeof OPTIONAL_PLATFORM_FIELDS)[number]['id'];
+export type OptionalPlatformFieldKey = (typeof OPTIONAL_PLATFORM_FIELDS)[number]['key'];
 export type DisplayCardFieldKey = (typeof DISPLAY_CARD_FIELDS)[number]['key'];
 export type DisplayBooleanFieldKey =
-  DisplayCardFieldKey | 'cleanStart' | 'shuffleHome' | 'preferUnseen' | 'pauseHistory' | 'confirmRemove';
+  | DisplayCardFieldKey
+  | OptionalPlatformFieldKey
+  | 'cleanStart'
+  | 'shuffleHome'
+  | 'preferUnseen'
+  | 'pauseHistory'
+  | 'confirmRemove';
 
 export type NavMode = 'text' | 'icon' | 'stacked';
 export interface DisplayPrefs {
@@ -47,6 +60,8 @@ export interface DisplayPrefs {
   preferUnseen: boolean;
   pauseHistory: boolean;
   confirmRemove: boolean;
+  platformX: boolean;
+  platformInstagram: boolean;
 }
 
 type AssetWithVideoHub = Clip['asset'] & {
@@ -75,6 +90,8 @@ function createDefaultPrefs(): DisplayPrefs {
     preferUnseen: true,
     pauseHistory: false,
     confirmRemove: true,
+    platformX: false,
+    platformInstagram: false,
   };
 }
 
@@ -109,6 +126,9 @@ function sanitizeDisplayPrefs(raw: unknown): DisplayPrefs {
     preferUnseen: typeof candidate.preferUnseen === 'boolean' ? candidate.preferUnseen : defaults.preferUnseen,
     pauseHistory: typeof candidate.pauseHistory === 'boolean' ? candidate.pauseHistory : defaults.pauseHistory,
     confirmRemove: typeof candidate.confirmRemove === 'boolean' ? candidate.confirmRemove : defaults.confirmRemove,
+    platformX: typeof candidate.platformX === 'boolean' ? candidate.platformX : defaults.platformX,
+    platformInstagram:
+      typeof candidate.platformInstagram === 'boolean' ? candidate.platformInstagram : defaults.platformInstagram,
   };
 }
 
@@ -303,6 +323,22 @@ class DisplayStore {
 
   set confirmRemove(value: boolean) {
     this.setField('confirmRemove', value);
+  }
+
+  get platformX(): boolean {
+    return this.#getActivePrefs().platformX;
+  }
+
+  set platformX(value: boolean) {
+    this.setField('platformX', value);
+  }
+
+  get platformInstagram(): boolean {
+    return this.#getActivePrefs().platformInstagram;
+  }
+
+  set platformInstagram(value: boolean) {
+    this.setField('platformInstagram', value);
   }
 
   get batch(): number {

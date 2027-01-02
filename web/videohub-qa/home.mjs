@@ -227,7 +227,7 @@ async function waitForRealCoversLoaded(page, phase, minLoaded = 1) {
 
 async function navigateHubSection(page, targetView, viewport) {
   if (viewport.width < 768) {
-    const mobileLabel = targetView === 'home' ? '首页' : targetView === 'library' ? '视频库' : '历史';
+    const mobileLabel = targetView === 'home' ? '首页' : targetView === 'library' ? '管理' : '历史';
     const navBtn = page
       .locator('nav[aria-label="手机底栏"]')
       .getByRole('link', { name: mobileLabel, exact: true })
@@ -235,7 +235,7 @@ async function navigateHubSection(page, targetView, viewport) {
     await navBtn.waitFor({ state: 'visible', timeout: 8000 });
     await navBtn.click();
   } else {
-    const desktopLabel = targetView === 'home' ? '首页' : targetView === 'library' ? '视频库' : '历史';
+    const desktopLabel = targetView === 'home' ? '首页' : targetView === 'library' ? '管理' : '历史';
     const navBtn = page
       .locator('header:has([data-hub-mark])')
       .getByRole('link', { name: desktopLabel, exact: true })
@@ -737,13 +737,13 @@ async function runSyntheticPlatformSwitchTest(
     await mockOverlay.locator('[data-testid="player-close"]').click();
     await mockOverlay.waitFor({ state: 'detached', timeout: 5000 });
 
-    const allTab = tablist.getByRole('tab', { name: '综合', exact: true }).first();
+    const allTab = mockPage.locator('header').getByRole('link', { name: '首页', exact: true });
     await allTab.click();
     await waitForCondition(async () => {
-      const selected = await allTab.getAttribute('aria-selected');
+      const selected = await allTab.getAttribute('aria-current');
       const hasBili = (await biliCards.count()) > 0;
       const hasYt = (await ytCards.count()) > 0;
-      return { done: selected === 'true' && hasBili && hasYt };
+      return { done: selected === 'page' && hasBili && hasYt };
     }, 5000);
     if ((await biliCards.count()) === 0 || (await ytCards.count()) === 0) {
       throw new Error('Switching back to 综合 tab on /home did not restore both Bilibili and YouTube clips.');

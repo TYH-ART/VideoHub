@@ -1,13 +1,6 @@
 <script lang="ts">
   import { Icon } from '@immich/ui';
-  import {
-    mdiAlertCircleOutline,
-    mdiCheck,
-    mdiChevronDown,
-    mdiHeart,
-    mdiRefresh,
-    mdiVideoOffOutline,
-  } from '@mdi/js';
+  import { mdiAlertCircleOutline, mdiCheck, mdiChevronDown, mdiHeart, mdiRefresh, mdiVideoOffOutline } from '@mdi/js';
   import { SvelteSet } from 'svelte/reactivity';
   import ClipCard from './ClipCard.svelte';
   import LibraryAuthorPanel from './LibraryAuthorPanel.svelte';
@@ -61,17 +54,17 @@
       { id: 'douyin', label: '抖音' },
       { id: 'youtube', label: 'YouTube' },
     ];
+    for (const id of ['x', 'instagram'] as const) {
+      if (hub.source === id || hub.clips.some((clip) => clip.source === id))
+        base.push({ id, label: getSourceLabel(id) });
+    }
     if (hasOtherClips || hub.source === 'other') {
       base.push({ id: 'other', label: '其他' });
     }
     return base;
   });
 
-  const activeSource = $derived<SourceFilter>(
-    hub.source === 'bilibili' || hub.source === 'douyin' || hub.source === 'youtube' || hub.source === 'other'
-      ? hub.source
-      : 'all',
-  );
+  const activeSource = $derived<SourceFilter>(sourceOptions.find((option) => option.id === hub.source)?.id ?? 'all');
   const showPlatformFilter = $derived(activeSource === 'bilibili' || activeSource === 'douyin');
 
   $effect(() => {
@@ -273,7 +266,9 @@
 {:else if hub.view === 'author'}
   <LibraryAuthorPanel {hub} />
 {:else}
-  <section class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3 px-2.5 py-2.5 sm:gap-4 sm:px-6 sm:py-4 lg:px-8">
+  <section
+    class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3 px-2.5 py-2.5 sm:gap-4 sm:px-6 sm:py-4 lg:px-8"
+  >
     <div class="flex min-w-0 items-center gap-1.5 scrollbar-hidden flex-nowrap overflow-x-auto py-0.5 sm:gap-2">
       <button
         type="button"
@@ -370,8 +365,19 @@
           onclick={() => void hub.navigate('trash')}
           class="flex size-7.5 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#141717] text-zinc-300 transition hover:border-white/25 hover:text-white sm:size-8"
         >
-          <svg class="size-3.5 sm:size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+          <svg
+            class="size-3.5 sm:size-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
+            />
           </svg>
         </button>
 
@@ -563,7 +569,9 @@
       <div
         class="flex flex-col items-center justify-center gap-4 rounded-3xl border border-white/8 bg-[#111313] px-6 py-16 text-center"
       >
-        <div class="flex size-14 items-center justify-center rounded-full border border-white/10 bg-[#171a1a] text-zinc-400">
+        <div
+          class="flex size-14 items-center justify-center rounded-full border border-white/10 bg-[#171a1a] text-zinc-400"
+        >
           <Icon icon={mdiVideoOffOutline} size="1.6rem" aria-hidden />
         </div>
         <div class="space-y-1">

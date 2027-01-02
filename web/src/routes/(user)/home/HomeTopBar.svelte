@@ -5,10 +5,11 @@
   import { Route } from '#lib/route.ts';
   import { Icon } from '@immich/ui';
   import { mdiClose, mdiCloudUploadOutline, mdiMagnify } from '@mdi/js';
-  import { onDestroy, tick } from 'svelte';
+  import { tick } from 'svelte';
   import HomeAccountMenu from './HomeAccountMenu.svelte';
   import HubMark from './HubMark.svelte';
   import HubNav from './HubNav.svelte';
+  import PlatformNav from './PlatformNav.svelte';
   import type { HubModel } from './model.svelte.ts';
 
   let { hub }: { hub: HubModel } = $props();
@@ -22,7 +23,6 @@
 
   $effect(() => {
     const currentView = hub.view;
-    if (currentView !== 'home') cancelToggle();
     if (currentView === 'settings') {
       isMobileSearchOpen = false;
     } else if (currentView !== previousView && currentView !== 'library') {
@@ -82,40 +82,10 @@
     }
   }
 
-  let pending: ReturnType<typeof setTimeout> | undefined;
-  let beforeClick = false;
-  function cancelToggle() {
-    clearTimeout(pending);
-    pending = undefined;
-  }
-  onDestroy(cancelToggle);
-  function markClick(event: MouseEvent) {
+  function markClick() {
     isAccountMenuOpen = false;
     isMobileSearchOpen = false;
-    if (hub.view !== 'home') {
-      cancelToggle();
-      hub.navigate('home');
-      return;
-    }
-    if (event.detail === 2 || (pending !== undefined && event.detail === 1)) {
-      refresh();
-      return;
-    }
-    beforeClick = hub.authorsOpen;
-    cancelToggle();
-    if (event.detail === 0) {
-      hub.authorsOpen = !beforeClick;
-      return;
-    }
-    pending = setTimeout(() => {
-      if (hub.view === 'home') hub.authorsOpen = !beforeClick;
-      pending = undefined;
-    }, 240);
-  }
-  function refresh() {
-    cancelToggle();
-    hub.authorsOpen = beforeClick;
-    hub.homeRevision++;
+    hub.back();
   }
 
   function handleToggleAccountMenu() {
@@ -128,18 +98,18 @@
   class="sticky top-0 z-30 shrink-0 border-b border-white/[0.06] bg-[#0a0a0a]/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md"
 >
   <div
-    class="flex h-14 w-full items-center justify-between gap-2 pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:h-16 sm:gap-3 sm:pr-5 lg:gap-6"
+    class="flex h-14 w-full items-center justify-between gap-2 pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:h-16 sm:gap-2 sm:pr-5 lg:gap-4 xl:gap-6"
   >
-    <HubMark
-      label={hub.view === 'home'
-        ? hub.authorsOpen
-          ? '收起作者侧栏，双击换一批'
-          : '展开作者侧栏，双击换一批'
-        : '返回首页'}
-      expanded={hub.view === 'home' ? hub.authorsOpen : undefined}
-      action={markClick}
-    />
+    <HubMark label="返回上一级" action={markClick} />
     <HubNav {hub} section="left" />
+    <div
+      class={[
+        isMobileSearchOpen && canSearch ? 'hidden sm:block' : 'block',
+        'min-w-0 overflow-x-auto scrollbar-hidden',
+      ]}
+    >
+      <PlatformNav {hub} />
+    </div>
     {#if isMobileSearchOpen && canSearch}
       <form
         onsubmit={handleMobileSearchSubmit}
@@ -220,10 +190,10 @@
       </div>
     {/if}
 
-    <div class="ml-auto flex items-center gap-3 sm:gap-5">
+    <div class="ml-auto flex shrink-0 items-center gap-3 lg:gap-5">
       <HubNav {hub} section="right" />
       <div
-        class={[isMobileSearchOpen && canSearch ? 'hidden sm:flex' : 'flex', 'shrink-0 items-center gap-3 sm:gap-4']}
+        class={[isMobileSearchOpen && canSearch ? 'hidden sm:flex' : 'flex', 'shrink-0 items-center gap-1 sm:gap-3']}
       >
         {#if canSearch}
           <button

@@ -2,13 +2,9 @@
   import { Icon } from '@immich/ui';
   import {
     mdiAccountEditOutline,
-    mdiBookmark,
-    mdiBookmarkOutline,
     mdiCheckCircle,
     mdiClose,
     mdiFolderPlusOutline,
-    mdiHeart,
-    mdiHeartOutline,
     mdiImageEditOutline,
     mdiImageOffOutline,
     mdiPlay,
@@ -24,13 +20,11 @@
     getCinemaDisplay,
     getCinemaOrganizer,
     getHistoryProgressForClip,
-    getLocalPreference,
     getLocalSaved,
     getPublishedYear,
     getSeriesWatchSummary,
     hasSharedArtwork,
     hasSharedOrganizer,
-    setLocalPreference,
     setLocalSaved,
     type CinemaEpisode,
     type CinemaSeries,
@@ -113,18 +107,6 @@
       return;
     }
     organizer.open(series.orderedClips, action);
-  }
-
-  async function toggleEpisodeLike(event: MouseEvent, episode: CinemaEpisode) {
-    event.stopPropagation();
-    const current = getLocalPreference(hub, episode.clip);
-    await setLocalPreference(hub, episode.clip, current === 1 ? 0 : 1);
-  }
-
-  async function toggleEpisodeSuper(event: MouseEvent, episode: CinemaEpisode) {
-    event.stopPropagation();
-    const current = getLocalPreference(hub, episode.clip);
-    await setLocalPreference(hub, episode.clip, current === 2 ? 0 : 2);
   }
 
   async function toggleEpisodeSaved(event: MouseEvent, episode: CinemaEpisode) {
@@ -231,7 +213,7 @@
               <span>
                 {summary.hasContinue && summary.activeEpisode
                   ? `继续播放 ${summary.activeEpisode.codeLabel}`
-                  : '从第 1 集连播'}
+                  : '从第 1 集播放'}
               </span>
             </button>
 
@@ -325,7 +307,6 @@
         <div class="flex flex-col gap-2">
           {#each activeSeason.episodes as episode, index (episode.clip.id)}
             {@const epProgress = getHistoryProgressForClip(episode.clip, hub.history)}
-            {@const epPref = getLocalPreference(hub, episode.clip)}
             {@const epSaved = getLocalSaved(hub, episode.clip)}
             {@const isResumeTarget = summary.hasContinue && summary.activeEpisode?.clip.id === episode.clip.id}
 
@@ -402,36 +383,6 @@
               <div class="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  onclick={(event) => void toggleEpisodeLike(event, episode)}
-                  aria-label={`喜欢 ${episode.codeLabel}`}
-                  aria-pressed={epPref === 1}
-                  class={[
-                    'flex size-8 items-center justify-center rounded-full border transition',
-                    epPref === 1
-                      ? 'border-white bg-white text-zinc-950'
-                      : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-white/30 hover:text-white',
-                  ]}
-                >
-                  <Icon icon={epPref === 1 ? mdiHeart : mdiHeartOutline} size="0.95rem" aria-hidden />
-                </button>
-
-                <button
-                  type="button"
-                  onclick={(event) => void toggleEpisodeSuper(event, episode)}
-                  aria-label={`特别喜欢 ${episode.codeLabel}`}
-                  aria-pressed={epPref === 2}
-                  class={[
-                    'flex size-8 items-center justify-center rounded-full border transition',
-                    epPref === 2
-                      ? 'border-white bg-white text-zinc-950'
-                      : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-white/30 hover:text-white',
-                  ]}
-                >
-                  <Icon icon={epPref === 2 ? mdiStar : mdiStarOutline} size="0.95rem" aria-hidden />
-                </button>
-
-                <button
-                  type="button"
                   onclick={(event) => void toggleEpisodeSaved(event, episode)}
                   aria-label={epSaved ? `取消收藏 ${episode.codeLabel}` : `收藏 ${episode.codeLabel}`}
                   aria-pressed={epSaved}
@@ -442,7 +393,7 @@
                       : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-white/30 hover:text-white',
                   ]}
                 >
-                  <Icon icon={epSaved ? mdiBookmark : mdiBookmarkOutline} size="0.95rem" aria-hidden />
+                  <Icon icon={epSaved ? mdiStar : mdiStarOutline} size="0.95rem" aria-hidden />
                 </button>
               </div>
             </div>

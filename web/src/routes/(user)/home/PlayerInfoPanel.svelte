@@ -22,8 +22,6 @@
     fallbackCaption?: string;
     fallbackDate?: string;
     tags?: string[];
-    importLiked?: boolean;
-    importBookmarked?: boolean;
     openMobileDrawer?: boolean;
     onCloseMobileDrawer?: () => void;
     onAuthorClick?: (author: string) => void;
@@ -37,8 +35,6 @@
     fallbackCaption = '',
     fallbackDate = '',
     tags = [],
-    importLiked = false,
-    importBookmarked = false,
     openMobileDrawer = false,
     onCloseMobileDrawer,
     onAuthorClick,
@@ -51,8 +47,6 @@
       author,
       fallbackCaption,
       fallbackDate,
-      importLiked,
-      importBookmarked,
     }),
   );
 
@@ -64,15 +58,7 @@
   const showPath = $derived(info.show('path') && Boolean(details.path));
   const showLink = $derived(info.show('link') && Boolean(details.link));
   const hasVisibleContent = $derived(
-    showAuthor ||
-      showDate ||
-      showStats ||
-      showCaption ||
-      showSize ||
-      showPath ||
-      showLink ||
-      details.importLiked ||
-      details.importBookmarked,
+    showAuthor || showDate || showStats || showCaption || showSize || showPath || showLink,
   );
 
   function stopBubble(event: Event) {
@@ -82,7 +68,7 @@
 
 {#snippet infoBody()}
   <div class="space-y-4 text-sm text-white/90">
-    {#if showAuthor || showDate || details.importLiked || details.importBookmarked}
+    {#if showAuthor || showDate}
       <div class="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
         {#if showAuthor}
           {#if onAuthorClick}
@@ -107,25 +93,6 @@
           <div class="flex items-center gap-2 text-xs text-white/65" data-testid="info-date">
             <Icon icon={mdiCalendar} size="0.95rem" class="shrink-0 text-white/45" aria-hidden />
             <span>{details.dateText}</span>
-          </div>
-        {/if}
-
-        {#if details.importLiked || details.importBookmarked}
-          <div class="flex flex-wrap gap-1.5 pt-0.5">
-            {#if details.importLiked}
-              <span
-                class="inline-flex items-center rounded-md border border-white/12 bg-white/8 px-2 py-0.5 text-[11px] text-white/75"
-              >
-                导入点赞
-              </span>
-            {/if}
-            {#if details.importBookmarked}
-              <span
-                class="inline-flex items-center rounded-md border border-white/12 bg-white/8 px-2 py-0.5 text-[11px] text-white/75"
-              >
-                导入收藏
-              </span>
-            {/if}
           </div>
         {/if}
       </div>

@@ -12,12 +12,15 @@ import {
   getPublishedYear,
   getSeriesWatchSummary,
   hasClipCover,
+  isEntrySaved,
   parseSeriesPlacement,
   resolveClipCover,
   setCinemaTestAdapters,
   setLocalSaved,
   type VideoHubAssetMeta,
 } from './CinemaHelpers.ts';
+import { folders } from './folders.svelte.ts';
+import { collectFolderSavedIds, isClipSaved } from './library-helpers.ts';
 import { HubModel, type Clip } from './model.svelte.ts';
 
 function makeVideoClip(options: {
@@ -367,6 +370,73 @@ describe('CinemaHelpers', () => {
     expect(moviesOnly[0].kind).toBe('single');
     if (moviesOnly[0].kind === 'single') {
       expect(moviesOnly[0].item.id).toBe('mv-1');
+    }
+  });
+
+  it('unifies platform-imported favorites, default favorites, and folder members for saved badges and filters', () => {
+    localStorage.clear();
+    const hub = new HubModel();
+    const importedBookmark = makeVideoClip({
+      id: 'mv-imported',
+      title: 'Imported Bookmark',
+      duration: 5400,
+      isFavorite: false,
+      videohub: { kind: 'movie', bookmarked: true, hasCover: true },
+    });
+    const defaultSaved = makeVideoClip({
+      id: 'mv-default',
+      title: 'Default Saved',
+      duration: 5400,
+      isFavorite: true,
+      videohub: { kind: 'movie', hasCover: true },
+    });
+    const folderMember = makeVideoClip({
+      id: 'mv-folder',
+      title: 'Folder Member',
+      duration: 5400,
+      isFavorite: false,
+      videohub: { kind: 'movie', hasCover: true },
+    });
+    const unsaved = makeVideoClip({
+      id: 'mv-unsaved',
+      title: 'Unsaved',
+      duration: 5400,
+      isFavorite: false,
+      videohub: { kind: 'movie', hasCover: true },
+    });
+
+    const folderItemsSpy = vi
+      .spyOn(folders, 'items', 'get')
+      .mockReturnValue([{ id: 'f1', name: 'Watchlist', ids: ['mv-folder'] }]);
+    try {
+      const folderIds = collectFolderSavedIds(folders.items);
+
+      expect(isClipSaved(hub, importedBookmark, folderIds)).toBe(true);
+      expect(isClipSaved(hub, defaultSaved, folderIds)).toBe(true);
+      expect(isClipSaved(hub, folderMember, folderIds)).toBe(true);
+      expect(isClipSaved(hub, unsaved, folderIds)).toBe(false);
+
+      expect(getLocalSaved(hub, importedBookmark)).toBe(false);
+      expect(getLocalSaved(hub, defaultSaved)).toBe(true);
+      expect(getLocalSaved(hub, folderMember)).toBe(false);
+
+      const library = buildCinemaLibrary([importedBookmark, defaultSaved, folderMember, unsaved], {});
+      const savedEntries = filterAndSortCinemaEntries(library.allEntries, {
+        tab: 'all',
+        query: '',
+        localFilter: 'saved',
+        sortBy: 'recent-added',
+        hub,
+      });
+
+      expect(savedEntries.every((entry) => isEntrySaved(entry, hub))).toBe(true);
+      expect(savedEntries.map((entry) => (entry.kind === 'single' ? entry.item.id : entry.series.id)).sort()).toEqual([
+        'mv-default',
+        'mv-folder',
+        'mv-imported',
+      ]);
+    } finally {
+      folderItemsSpy.mockRestore();
     }
   });
 });

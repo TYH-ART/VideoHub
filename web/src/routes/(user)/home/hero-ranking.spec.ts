@@ -29,38 +29,38 @@ function makeCandidate(
     hasGoodCover: true,
     unseen: true,
     portrait: false,
-    preference: 0,
+    saved: false,
     pinned: false,
     ...overrides,
   };
 }
 
 describe('hero-ranking', () => {
-  it('preserves base score weights for cover, unseen, orientation, preference, and pinned', () => {
+  it('preserves base score weights for cover, unseen, orientation, saved, and pinned', () => {
     const full = makeCandidate('a', 'Alice', {
       hasGoodCover: true,
       unseen: true,
       portrait: false,
-      preference: 2.5,
+      saved: true,
       pinned: true,
     });
-    expect(computeHeroBaseScore(full, true)).toBe(24.5);
-    expect(computeHeroBaseScore(full, false)).toBe(18.5);
+    expect(computeHeroBaseScore(full, true)).toBe(24);
+    expect(computeHeroBaseScore(full, false)).toBe(18);
 
     const weak = makeCandidate('b', 'Bob', {
       hasGoodCover: false,
       unseen: false,
       portrait: true,
-      preference: -1,
+      saved: false,
       pinned: false,
     });
-    expect(computeHeroBaseScore(weak, true)).toBe(-1);
+    expect(computeHeroBaseScore(weak, true)).toBe(0);
   });
 
   it('prefers five distinct authors even when one prolific author has many clips', () => {
     const candidates: HeroCandidate<FakeClip>[] = [];
     for (let index = 0; index < 30; index += 1) {
-      candidates.push(makeCandidate(`prolific-${index}`, 'Prolific', { preference: 2 }));
+      candidates.push(makeCandidate(`prolific-${index}`, 'Prolific', { saved: true }));
     }
     candidates.push(
       makeCandidate('b-1', 'Bob'),
@@ -83,11 +83,11 @@ describe('hero-ranking', () => {
 
   it('backfills remaining slots in balanced author order when fewer than five authors exist', () => {
     const candidates = [
-      makeCandidate('a-1', 'Alice', { preference: 2 }),
-      makeCandidate('a-2', 'Alice', { preference: 1 }),
-      makeCandidate('a-3', 'Alice', { preference: 0 }),
-      makeCandidate('b-1', 'Bob', { preference: 1 }),
-      makeCandidate('b-2', 'Bob', { preference: 0 }),
+      makeCandidate('a-1', 'Alice', { saved: true, pinned: true }),
+      makeCandidate('a-2', 'Alice', { saved: true }),
+      makeCandidate('a-3', 'Alice', { saved: false }),
+      makeCandidate('b-1', 'Bob', { saved: true }),
+      makeCandidate('b-2', 'Bob', { saved: false }),
     ];
 
     const ranked = rankHeroClips(candidates, {
@@ -175,11 +175,11 @@ describe('hero-ranking', () => {
     expect(counts.get('Pinned') ?? 0).toBeLessThanOrEqual(5);
   });
 
-  it('avoids consecutive repeat even when previous author has high preference or legacy history', () => {
+  it('avoids consecutive repeat even when previous author is saved and pinned or has legacy history', () => {
     const candidates = [
-      makeCandidate('star-1', 'Star', { preference: 12, pinned: true }),
-      makeCandidate('star-2', 'Star', { preference: 11, pinned: true }),
-      makeCandidate('other-1', 'Other', { preference: 0 }),
+      makeCandidate('star-1', 'Star', { saved: true, pinned: true }),
+      makeCandidate('star-2', 'Star', { saved: true, pinned: true }),
+      makeCandidate('other-1', 'Other', { saved: false }),
     ];
 
     const rotated = rankHeroClips(candidates, {
@@ -195,8 +195,8 @@ describe('hero-ranking', () => {
 
   it('rotates to another clip when only a single author exists', () => {
     const candidates = [
-      makeCandidate('solo-1', 'Solo', { preference: 5 }),
-      makeCandidate('solo-2', 'Solo', { preference: 4 }),
+      makeCandidate('solo-1', 'Solo', { saved: true }),
+      makeCandidate('solo-2', 'Solo', { saved: true }),
     ];
 
     const rotated = rankHeroClips(candidates, {
@@ -229,12 +229,12 @@ describe('hero-ranking', () => {
 
   it('respects shuffleHome false with deterministic ranking independent of seed and recent history', () => {
     const candidates = [
-      makeCandidate('a-1', 'Alice', { preference: 3 }),
-      makeCandidate('a-2', 'Alice', { preference: 2 }),
-      makeCandidate('b-1', 'Bob', { preference: 2 }),
-      makeCandidate('c-1', 'Carol', { preference: 1 }),
-      makeCandidate('d-1', 'Dave', { preference: 0 }),
-      makeCandidate('e-1', 'Eve', { preference: -1 }),
+      makeCandidate('a-1', 'Alice', { saved: true, pinned: true }),
+      makeCandidate('a-2', 'Alice', { saved: true }),
+      makeCandidate('b-1', 'Bob', { saved: true }),
+      makeCandidate('c-1', 'Carol', { pinned: true }),
+      makeCandidate('d-1', 'Dave', { saved: false }),
+      makeCandidate('e-1', 'Eve', { portrait: true }),
     ];
 
     const first = rankHeroClips(candidates, {

@@ -4,11 +4,11 @@
     mdiAlertCircleOutline,
     mdiCheck,
     mdiChevronDown,
-    mdiClose,
-    mdiHeart,
     mdiMagnify,
     mdiPlay,
     mdiRefresh,
+    mdiStarOutline,
+    mdiClose,
   } from '@mdi/js';
   import { SvelteSet } from 'svelte/reactivity';
   import FavoritesCard from './FavoritesCard.svelte';
@@ -107,7 +107,7 @@
 
   const visibleHubClips = $derived([...hub.clips, ...hub.cinemaClips].filter((clip) => !organizer.hidden(clip.id)));
   const clipById = $derived(new Map(visibleHubClips.map((clip) => [clip.id, clip])));
-  const defaultClips = $derived(visibleHubClips.filter((clip) => hub.saved(clip)));
+  const defaultClips = $derived(visibleHubClips.filter((clip) => hub.platformSaved(clip)));
 
   const customFolderCounts = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -780,7 +780,7 @@
         >
           <div class="flex size-12 items-center justify-center rounded-full bg-white/8 text-zinc-200">
             {#if activeKey === 'default'}
-              <Icon icon={mdiHeart} size="1.5rem" aria-hidden />
+              <Icon icon={mdiStarOutline} size="1.5rem" aria-hidden />
             {:else}
               <svg
                 class="size-6"

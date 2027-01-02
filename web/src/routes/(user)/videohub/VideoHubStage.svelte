@@ -4,7 +4,6 @@
   import { mdiAlertCircleOutline, mdiChevronDown, mdiPlay, mdiRefresh, mdiVolumeOff } from '@mdi/js';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
-  import { info } from '../home/info.svelte.ts';
   import Slideshow from '../home/Slideshow.svelte';
   import { SWIPE_COOLDOWN_MS, WHEEL_COOLDOWN_MS, type VideoHubController } from './videohub-state.svelte.ts';
   import {
@@ -413,15 +412,12 @@
         {soundtrack}
         title={currentItem.headline}
         muted={controller.isMuted}
-        autoNext={info.show('autoplay') && controller.filteredItems.length > 1}
-        loopOnEnd={!info.show('autoplay') || controller.filteredItems.length <= 1}
+        autoNext={false}
+        loopOnEnd={true}
         {clean}
         controlsBottomClass="bottom-[max(env(safe-area-inset-bottom,0px),0.5rem)]"
         onEnded={() => {
-          if (info.show('autoplay') && controller.filteredItems.length > 1) {
-            controller.flushCurrentWatchProgress();
-            controller.step('next', 0);
-          }
+          controller.flushCurrentWatchProgress();
         }}
         onPlayStateChange={(playing) => {
           controller.isPlaying = playing;
@@ -446,7 +442,7 @@
           src={activeSrc}
           playsinline
           autoplay
-          loop={!info.show('autoplay') || controller.filteredItems.length <= 1}
+          loop
           muted={controller.isMuted}
           preload="auto"
           onloadedmetadata={(event) => {
@@ -478,10 +474,7 @@
             controller.recordWatchProgress(currentItem, controller.currentTime, controller.duration);
           }}
           onended={() => {
-            if (info.show('autoplay') && controller.filteredItems.length > 1) {
-              controller.flushCurrentWatchProgress();
-              controller.step('next', 0);
-            }
+            controller.flushCurrentWatchProgress();
           }}
           onprogress={(event) => {
             syncProgress(event.currentTarget);

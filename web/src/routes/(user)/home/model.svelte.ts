@@ -622,6 +622,11 @@ export class HubModel {
     return this.#startLibraryLoad();
   }
 
+  async reloadLibrary(): Promise<void> {
+    this.#hasLoadedLibrary = false;
+    await this.#startLibraryLoad();
+  }
+
   destroy(): void {
     this.#abortController?.abort();
     this.#abortController = null;
@@ -704,14 +709,13 @@ export class HubModel {
     this.#selected = null;
   }
 
-  savePlayback(autoNext: boolean, resumeEnabled: boolean): void {
+  savePlayback(_autoNext: boolean, resumeEnabled: boolean): void {
     this.#ensureUserStorage();
-    const nextAutoNext = Boolean(autoNext);
     const nextResumeEnabled = Boolean(resumeEnabled);
-    this.autoNext = nextAutoNext;
+    this.autoNext = false;
     this.resumeEnabled = nextResumeEnabled;
     writeStorageJson(this.#playbackStorageKey(), {
-      autoNext: nextAutoNext,
+      autoNext: false,
       resumeEnabled: nextResumeEnabled,
     });
   }
@@ -1217,14 +1221,13 @@ export class HubModel {
   }
 
   #hydratePlayback(userId: string): void {
+    this.autoNext = false;
     const raw = readStorageJson(this.#playbackStorageKey(userId));
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      this.autoNext = false;
       this.resumeEnabled = true;
       return;
     }
-    const candidate = raw as { autoNext?: unknown; resumeEnabled?: unknown };
-    this.autoNext = typeof candidate.autoNext === 'boolean' ? candidate.autoNext : false;
+    const candidate = raw as { resumeEnabled?: unknown };
     this.resumeEnabled = typeof candidate.resumeEnabled === 'boolean' ? candidate.resumeEnabled : true;
   }
 

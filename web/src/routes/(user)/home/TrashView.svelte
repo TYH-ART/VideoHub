@@ -64,8 +64,8 @@
     <div class="flex min-w-0 items-center gap-3">
       <button
         type="button"
-        aria-label="返回视频库"
-        onclick={() => hub.navigate('library')}
+        aria-label="返回首页"
+        onclick={() => hub.navigate('home', 'all')}
         class="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/12 bg-[#141414] text-zinc-200 transition hover:border-white/30 hover:bg-white/10 hover:text-white"
       >
         <Icon icon={mdiArrowLeft} size="1.1rem" aria-hidden />
@@ -154,10 +154,10 @@
       </div>
       <button
         type="button"
-        onclick={() => hub.navigate('library')}
+        onclick={() => hub.navigate('home', 'all')}
         class="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
       >
-        返回视频库
+        返回首页
       </button>
     </div>
   {:else if filteredItems.length === 0}

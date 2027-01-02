@@ -10,25 +10,26 @@ export const DOUYIN_FILENAME_PATTERN = /^(\d{19})\.mp4$/i;
 export const DOUYIN_SLIDESHOW_FILENAME_PATTERN = /^(\d+)\.mp4$/i;
 
 export type VideoHubFilter = 'all' | 'liked' | 'bookmarked' | 'favorites';
+export type ActiveVideoHubFilter = 'all' | 'favorites';
 
 export interface FilterOption {
-  id: VideoHubFilter;
+  id: ActiveVideoHubFilter;
   label: string;
 }
 
 export const FILTER_OPTIONS: FilterOption[] = [
   { id: 'all', label: '全部' },
-  { id: 'liked', label: '点赞' },
-  { id: 'bookmarked', label: '收藏目录' },
-  { id: 'favorites', label: '收藏夹' },
+  { id: 'favorites', label: '收藏' },
 ];
 
-const FILTER_LABELS: Record<VideoHubFilter, string> = {
+const FILTER_LABELS: Record<ActiveVideoHubFilter, string> = {
   all: '全部',
-  liked: '点赞',
-  bookmarked: '收藏目录',
-  favorites: '收藏夹',
+  favorites: '收藏',
 };
+
+export function normalizeVideoHubFilter(filter: VideoHubFilter): ActiveVideoHubFilter {
+  return filter === 'favorites' ? 'favorites' : 'all';
+}
 
 export type VideoLoadStatus = 'loading' | 'ready' | 'error';
 
@@ -95,7 +96,7 @@ export interface ReleasableVideoElement {
 }
 
 export function getFilterLabel(filter: VideoHubFilter): string {
-  return FILTER_LABELS[filter];
+  return FILTER_LABELS[normalizeVideoHubFilter(filter)];
 }
 
 export function getAssetVideoHubMeta(asset: AssetResponseDto): VideoHubAssetMeta | undefined {
@@ -373,22 +374,14 @@ export function filterVideoHubItems(
   items: VideoHubItem[],
   filter: VideoHubFilter,
   query: string,
-  likedAssetIds?: ReadonlySet<string>,
+  _?: ReadonlySet<string>,
 ): VideoHubItem[] {
+  const activeFilter = normalizeVideoHubFilter(filter);
   const normalizedQuery = normalizeSearchString(query);
   const terms = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
 
   return items.filter((item) => {
-    if (filter === 'liked') {
-      const isLocallyLiked = likedAssetIds ? item.assets.some((asset) => likedAssetIds.has(asset.id)) : false;
-      if (!item.inLiked && !isLocallyLiked) {
-        return false;
-      }
-    }
-    if (filter === 'bookmarked' && !item.inBookmarked) {
-      return false;
-    }
-    if (filter === 'favorites' && !item.isFavorite) {
+    if (activeFilter === 'favorites' && !item.isFavorite) {
       return false;
     }
     if (terms.length === 0) {

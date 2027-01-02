@@ -73,9 +73,9 @@
     <div class="flex items-center gap-3">
       <button
         type="button"
-        title="返回视频库"
-        aria-label="返回视频库"
-        onclick={() => void hub.navigate('library')}
+        title="返回首页"
+        aria-label="返回首页"
+        onclick={() => void hub.navigate('home', 'all')}
         class="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#141717] text-zinc-300 transition hover:border-white/30 hover:text-white"
       >
         <Icon icon={mdiArrowLeft} size="1.1rem" aria-hidden />
@@ -186,10 +186,10 @@
       {:else}
         <button
           type="button"
-          onclick={() => void hub.navigate('library')}
+          onclick={() => void hub.navigate('home', 'all')}
           class="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
         >
-          去视频库看看
+          去首页看看
         </button>
       {/if}
     </div>

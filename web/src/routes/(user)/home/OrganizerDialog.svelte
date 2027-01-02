@@ -10,6 +10,8 @@
     mdiFolderPlusOutline,
     mdiMagnify,
     mdiPlus,
+    mdiStar,
+    mdiStarOutline,
   } from '@mdi/js';
   import { untrack } from 'svelte';
   import { on } from 'svelte/events';
@@ -710,7 +712,13 @@
                     {/if}
                   </span>
                   <Icon
-                    icon={row.checked ? mdiFolder : mdiFolderOutline}
+                    icon={row.folder.id === 'default'
+                      ? row.checked
+                        ? mdiStar
+                        : mdiStarOutline
+                      : row.checked
+                        ? mdiFolder
+                        : mdiFolderOutline}
                     size="1.05rem"
                     class={row.checked ? 'shrink-0 text-zinc-950' : 'shrink-0 text-zinc-400'}
                     aria-hidden

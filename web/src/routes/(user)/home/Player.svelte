@@ -2,13 +2,11 @@
   import { toastManager } from '@immich/ui';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
-  import { getAssetVideoHubMeta } from '../videohub/videohub.ts';
   import CleanScreenIcon from './CleanScreenIcon.svelte';
   import PlayerHeader from './PlayerHeader.svelte';
   import PlayerInfoPanel from './PlayerInfoPanel.svelte';
   import PlayerStage from './PlayerStage.svelte';
   import { display } from './display.svelte.ts';
-  import { info } from './info.svelte.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
   import { formatPlayerDuration, getPlayerQueueState, getSameSourceClips } from './player-utils.ts';
@@ -21,7 +19,6 @@
 
   const clip = $derived(hub.selected);
   const isDouyin = $derived(clip?.source === 'douyin');
-  const douyinMeta = $derived(clip && isDouyin ? getAssetVideoHubMeta(clip.asset) : undefined);
   const activePool = $derived.by(() => {
     if (!clip) {
       return hub.clips;
@@ -34,7 +31,6 @@
   const canPrev = $derived(queueState?.canPrev ?? false);
   const canNext = $derived(queueState?.canNext ?? false);
   const canStepAny = $derived(canPrev || canNext);
-  const autoNextSlideshow = $derived(info.show('autoplay') && (isQueue ? canNext : hub.autoNext && canNext));
 
   let stageRef = $state<PlayerStage | undefined>(undefined);
   let liveTime = $state(0);
@@ -132,18 +128,6 @@
     liveDuration = duration;
     hasPlayedCurrent = true;
     flushSnapshot(duration, duration);
-    if (!queueState || !info.show('autoplay')) {
-      return;
-    }
-    if (queueState.isQueue) {
-      if (queueState.nextClip) {
-        stepClip('next', 0);
-      }
-      return;
-    }
-    if (hub.autoNext && queueState.nextClip) {
-      stepClip('next', 0);
-    }
   }
 
   function restoreScrollPosition(x: number, y: number) {
@@ -554,7 +538,6 @@
           {clip}
           {canPrev}
           {canNext}
-          {autoNextSlideshow}
           clean={isCleanScreen}
           onStep={(direction) => stepClip(direction, 260)}
           onProgress={handleProgress}
@@ -612,8 +595,6 @@
           fallbackCaption={clip.asset.exifInfo?.description ?? ''}
           fallbackDate={clip.asset.exifInfo?.dateTimeOriginal ?? clip.asset.fileCreatedAt}
           tags={clip.tags}
-          importLiked={douyinMeta?.liked ?? false}
-          importBookmarked={douyinMeta?.bookmarked ?? false}
           openMobileDrawer={isInfoDrawerOpen}
           onCloseMobileDrawer={() => (isInfoDrawerOpen = false)}
           onAuthorClick={(author) => jumpToAuthor(author)}

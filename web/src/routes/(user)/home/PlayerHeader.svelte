@@ -2,19 +2,17 @@
   import { Icon } from '@immich/ui';
   import {
     mdiAccountOutline,
-    mdiBookmark,
-    mdiBookmarkOutline,
     mdiChevronRight,
     mdiClose,
-    mdiHeart,
-    mdiHeartOutline,
     mdiInformationOutline,
+    mdiStar,
+    mdiStarOutline,
     mdiTrashCanOutline,
   } from '@mdi/js';
   import CleanScreenIcon from './CleanScreenIcon.svelte';
   import HubMark from './HubMark.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
-  import { folders } from './folders.svelte.ts';
+  import { isClipSaved } from './library-helpers.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
   import { getPlayerSourceMeta } from './player-utils.ts';
@@ -42,12 +40,7 @@
   }: Props = $props();
 
   const sourceMeta = $derived(getPlayerSourceMeta(clip.source));
-  const preferenceLevel = $derived(hub.preference(clip));
-  const isSaved = $derived(hub.saved(clip) || folders.items.some((folder) => folder.ids.includes(clip.id)));
-
-  function toggleLike() {
-    hub.setPreference(clip, preferenceLevel === 1 ? 0 : 1);
-  }
+  const isSaved = $derived(isClipSaved(hub, clip));
 </script>
 
 <header
@@ -94,23 +87,6 @@
   <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
     <button
       type="button"
-      data-testid="player-like"
-      aria-label={preferenceLevel === 1 ? '取消喜欢' : '喜欢'}
-      aria-pressed={preferenceLevel === 1}
-      onclick={toggleLike}
-      class={[
-        'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition active:scale-95',
-        preferenceLevel === 1
-          ? 'border-rose-400/65 bg-rose-500/20 text-rose-300 shadow-[0_0_16px_rgba(244,63,94,0.24)]'
-          : 'border-white/12 bg-white/6 text-white/85 hover:border-white/25 hover:bg-white/12',
-      ]}
-    >
-      <Icon icon={preferenceLevel === 1 ? mdiHeart : mdiHeartOutline} size="1rem" aria-hidden />
-      <span class="hidden md:inline">喜欢</span>
-    </button>
-
-    <button
-      type="button"
       data-testid="player-save"
       aria-label={isSaved ? '管理收藏夹' : '收藏'}
       aria-pressed={isSaved}
@@ -122,7 +98,7 @@
           : 'border-white/12 bg-white/6 text-white/85 hover:border-white/25 hover:bg-white/12',
       ]}
     >
-      <Icon icon={isSaved ? mdiBookmark : mdiBookmarkOutline} size="1rem" aria-hidden />
+      <Icon icon={isSaved ? mdiStar : mdiStarOutline} size="1rem" aria-hidden />
       <span class="hidden md:inline">{isSaved ? '已收藏' : '收藏'}</span>
     </button>
 

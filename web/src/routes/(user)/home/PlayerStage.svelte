@@ -25,7 +25,6 @@
     clip: Clip;
     canPrev: boolean;
     canNext: boolean;
-    autoNextSlideshow?: boolean;
     clean?: boolean;
     onStep: (direction: 'next' | 'prev') => void;
     onProgress: (time: number, duration: number) => void;
@@ -38,7 +37,6 @@
     clip,
     canPrev,
     canNext,
-    autoNextSlideshow = false,
     clean = false,
     onStep,
     onProgress,
@@ -413,7 +411,7 @@
         {soundtrack}
         title={clip.title}
         muted={isMuted}
-        autoNext={autoNextSlideshow}
+        autoNext={false}
         loopOnEnd={false}
         {clean}
         onEnded={() => onEnded(slides.length * 4.5)}

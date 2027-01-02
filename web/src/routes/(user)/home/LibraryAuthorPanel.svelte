@@ -22,7 +22,7 @@
     type SourceFilter,
     type ViewMode,
   } from './library-helpers.ts';
-  import type { Clip, HubModel } from './model.svelte.ts';
+  import type { HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
 
   interface Props {
@@ -37,8 +37,6 @@
   let sortMenuOpen = $state(false);
   let pickModalOpen = $state(false);
   let headerAvatarFailed = $state(false);
-  let continuousIds = $state<string[]>([]);
-  let lastAutoAdvancedId = $state('');
   let visibleCount = $state(Math.max(24, display.batch || 72));
   let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
   const failedDirectoryAvatars = new SvelteSet<string>();
@@ -55,6 +53,7 @@
     return sources;
   });
   const activeSource = $derived(directorySources.find((source) => source === hub.source) ?? 'all');
+  const backLabel = $derived(activeSource === 'all' ? '返回首页' : `返回${getSourceLabel(activeSource)}`);
   const headerAvatarUrl = $derived(hub.author ? artwork.avatar(hub.author) : '');
 
   $effect(() => {
@@ -152,19 +151,9 @@
   const hasMore = $derived(visibleCount < filteredClips.length);
   const currentSortLabel = $derived(SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最新入库');
 
-  const activeQueueIndex = $derived.by(() => {
-    if (!hub.selected || continuousIds.length === 0) {
-      return -1;
-    }
-    return continuousIds.indexOf(hub.selected.id);
-  });
-
-  const isContinuousActive = $derived(continuousIds.length > 0 && activeQueueIndex !== -1 && hub.selected !== null);
   $effect(() => {
     void hub.author;
     watchFilter = 'all';
-    continuousIds = [];
-    lastAutoAdvancedId = '';
     pickModalOpen = false;
   });
 
@@ -203,87 +192,6 @@
     return () => observer.disconnect();
   });
 
-  $effect(() => {
-    if (!hub.selected) {
-      if (continuousIds.length > 0) {
-        continuousIds = [];
-      }
-      lastAutoAdvancedId = '';
-      return;
-    }
-
-    if (continuousIds.length === 0) {
-      return;
-    }
-
-    const currentClip = hub.selected;
-    const index = continuousIds.indexOf(currentClip.id);
-    if (index === -1) {
-      return;
-    }
-
-    const entry = hub.history[currentClip.id];
-    const total = entry && entry.duration > 0 ? entry.duration : currentClip.duration;
-    if (!entry || total <= 0 || entry.time < total - 1.5) {
-      return;
-    }
-
-    if (lastAutoAdvancedId === currentClip.id) {
-      return;
-    }
-    lastAutoAdvancedId = currentClip.id;
-
-    const nextId = continuousIds[index + 1];
-    if (!nextId) {
-      continuousIds = [];
-      return;
-    }
-    const nextClip = hub.clips.find((clip) => clip.id === nextId && !organizer.hidden(clip.id));
-    if (nextClip) {
-      void hub.play(nextClip);
-    } else {
-      continuousIds = [];
-    }
-  });
-
-  function startContinuousPlay() {
-    if (filteredClips.length === 0) {
-      return;
-    }
-    const queue = filteredClips.map((clip) => clip.id);
-    continuousIds = queue;
-    lastAutoAdvancedId = '';
-    const firstClip =
-      watchFilter === 'all'
-        ? (filteredClips.find((clip) => !isClipWatched(clip.id, hub.history)) ?? filteredClips[0])
-        : filteredClips[0];
-    if (firstClip) {
-      void hub.play(firstClip);
-    }
-  }
-
-  function stepContinuous(offset: -1 | 1) {
-    if (activeQueueIndex === -1) {
-      return;
-    }
-    const nextId = continuousIds[activeQueueIndex + offset];
-    if (!nextId) {
-      return;
-    }
-    const targetClip = hub.clips.find((clip) => clip.id === nextId && !organizer.hidden(clip.id));
-    if (targetClip) {
-      lastAutoAdvancedId = '';
-      void hub.play(targetClip);
-    }
-  }
-
-  function playFromList(clip: Clip) {
-    if (continuousIds.length > 0 && continuousIds.includes(clip.id)) {
-      lastAutoAdvancedId = '';
-    }
-    void hub.play(clip);
-  }
-
   function navigateToImportForAuthor() {
     if (typeof globalThis.sessionStorage !== 'undefined' && hub.author) {
       globalThis.sessionStorage.setItem('vh-import-author', hub.author);
@@ -309,9 +217,9 @@
       <div class="flex min-w-0 items-center gap-2 scrollbar-hidden flex-nowrap overflow-x-auto">
         <button
           type="button"
-          title="返回视频库"
-          aria-label="返回视频库"
-          onclick={() => void hub.navigate('library', activeSource)}
+          title={backLabel}
+          aria-label={backLabel}
+          onclick={() => void hub.navigate('home', activeSource)}
           class="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#141717] text-zinc-300 transition hover:border-white/30 hover:text-white sm:size-9"
         >
           <Icon icon={mdiArrowLeft} size="1rem" aria-hidden />
@@ -430,9 +338,9 @@
       <div class="flex min-w-0 items-center gap-3 sm:gap-4">
         <button
           type="button"
-          title="返回视频库"
-          aria-label="返回视频库"
-          onclick={() => void hub.navigate('library', activeSource)}
+          title={backLabel}
+          aria-label={backLabel}
+          onclick={() => void hub.navigate('home', activeSource)}
           class="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/12 bg-black/50 text-zinc-300 transition hover:border-white/30 hover:text-white sm:size-9"
         >
           <Icon icon={mdiArrowLeft} size="1rem" aria-hidden />
@@ -529,60 +437,8 @@
           </svg>
           <span>{isPinned ? '已置顶' : '置顶作者'}</span>
         </button>
-
-        <button
-          type="button"
-          disabled={filteredClips.length === 0}
-          onclick={startContinuousPlay}
-          class="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-zinc-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:px-4 sm:py-2 sm:text-sm"
-        >
-          <svg class="size-3.5 sm:size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M7 5.5v13l10-6.5-10-6.5Zm11.5 0h2v13h-2v-13Z" />
-          </svg>
-          <span>连续播放</span>
-        </button>
       </div>
     </div>
-
-    {#if isContinuousActive && hub.selected}
-      <div
-        class="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/20 bg-zinc-900/95 px-3.5 py-2.5 sm:px-4 sm:py-3"
-      >
-        <div class="flex min-w-0 items-center gap-2">
-          <span class="size-2 shrink-0 animate-pulse rounded-full bg-white"></span>
-          <span class="shrink-0 text-xs font-semibold text-white tabular-nums">
-            连播队列 {activeQueueIndex + 1} / {continuousIds.length}
-          </span>
-          <span class="truncate text-xs text-zinc-200 sm:text-sm">{hub.selected.title}</span>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={activeQueueIndex <= 0}
-            onclick={() => stepContinuous(-1)}
-            class="rounded-full border border-white/15 bg-black/50 px-3 py-1 text-xs font-medium text-zinc-200 transition hover:border-white/35 disabled:opacity-35"
-          >
-            上一集
-          </button>
-          <button
-            type="button"
-            disabled={activeQueueIndex >= continuousIds.length - 1}
-            onclick={() => stepContinuous(1)}
-            class="rounded-full border border-white/15 bg-black/50 px-3 py-1 text-xs font-medium text-zinc-200 transition hover:border-white/35 disabled:opacity-35"
-          >
-            下一集
-          </button>
-          <button
-            type="button"
-            onclick={() => (continuousIds = [])}
-            class="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white transition hover:bg-white/20"
-          >
-            停止连播
-          </button>
-        </div>
-      </div>
-    {/if}
 
     <div class="flex min-w-0 items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-1.5 scrollbar-hidden flex-nowrap overflow-x-auto">
@@ -801,26 +657,13 @@
         style:--grid-cols-xl={gridVars.xl}
       >
         {#each visibleClips as clip (clip.id)}
-          <div
-            class={[
-              'rounded-2xl transition',
-              isContinuousActive && hub.selected?.id === clip.id ? 'ring-2 ring-white' : '',
-            ]}
-          >
-            <ClipCard {hub} {clip} />
-          </div>
+          <ClipCard {hub} {clip} />
         {/each}
       </div>
     {:else}
       <div class="flex flex-col gap-2.5">
         {#each visibleClips as clip (clip.id)}
-          <LibraryListRow
-            {hub}
-            {clip}
-            historyEntry={hub.history[clip.id]}
-            activePlaying={isContinuousActive && hub.selected?.id === clip.id}
-            onPlay={playFromList}
-          />
+          <LibraryListRow {hub} {clip} historyEntry={hub.history[clip.id]} />
         {/each}
       </div>
     {/if}

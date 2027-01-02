@@ -7,8 +7,10 @@
 
   let { hub, children }: { hub: HubModel; children?: Snippet } = $props();
   let scroller = $state<HTMLElement>();
-  const isAllHome = $derived(hub.view === 'home' && hub.source === 'all');
-  const canShowAuthorPanel = $derived(hub.hasAuthorPanel || isAllHome);
+  const isAuthorPlatform = $derived(['bilibili', 'douyin', 'youtube'].includes(hub.source));
+  const shouldKeepSidebar = $derived(isAuthorPlatform && (hub.view === 'home' || hub.view === 'author'));
+  const isSidebarVisible = $derived(hub.hasAuthorPanel && hub.authorsOpen);
+  let lastAuthorSource = '';
   onMount(() => {
     const desktop = window.matchMedia('(min-width: 768px)');
     const syncPanel = () => {
@@ -18,12 +20,13 @@
     return () => desktop.removeEventListener('change', syncPanel);
   });
   $effect(() => {
-    void hub.view;
-    void hub.source;
-    if (isAllHome) {
-      hub.authorsOpen = false;
-    } else if (hub.hasAuthorPanel) {
-      hub.authorsOpen = window.matchMedia('(min-width: 768px)').matches;
+    if (hub.hasAuthorPanel) {
+      if (lastAuthorSource && lastAuthorSource !== hub.source) {
+        hub.authorsOpen = window.matchMedia('(min-width: 768px)').matches;
+      }
+      lastAuthorSource = hub.source;
+    } else if (!shouldKeepSidebar) {
+      lastAuthorSource = '';
     }
   });
   $effect(() => {
@@ -39,7 +42,7 @@
   onkeydown={(event) => {
     if (
       event.key === 'Escape' &&
-      canShowAuthorPanel &&
+      isSidebarVisible &&
       !hub.selected &&
       window.matchMedia('(max-width: 767px)').matches
     )
@@ -49,14 +52,16 @@
 <div class="flex h-dvh w-full max-w-full flex-col overflow-hidden bg-[#0a0a0a] text-zinc-100">
   <HomeTopBar {hub} />
   <div class="relative flex min-h-0 flex-1">
-    {#if canShowAuthorPanel && hub.authorsOpen}
+    {#if isSidebarVisible}
       <button
         type="button"
         class="absolute inset-0 z-10 bg-black/60 md:hidden"
         aria-label="关闭作者侧栏"
         onclick={() => (hub.authorsOpen = false)}
       ></button>
-      <HomeSidebar {hub} />
+    {/if}
+    {#if shouldKeepSidebar}
+      <HomeSidebar {hub} hidden={!isSidebarVisible} />
     {/if}
     <main
       bind:this={scroller}

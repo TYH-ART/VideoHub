@@ -2,12 +2,8 @@
   import { Icon } from '@immich/ui';
   import {
     mdiAccountEditOutline,
-    mdiBookmark,
-    mdiBookmarkOutline,
     mdiClose,
     mdiFolderPlusOutline,
-    mdiHeart,
-    mdiHeartOutline,
     mdiImageEditOutline,
     mdiImageOffOutline,
     mdiOpenInNew,
@@ -24,12 +20,10 @@
     getCinemaDisplay,
     getCinemaOrganizer,
     getHistoryProgressForClip,
-    getLocalPreference,
     getLocalSaved,
     getPublishedYear,
     hasSharedArtwork,
     hasSharedOrganizer,
-    setLocalPreference,
     setLocalSaved,
     type CinemaSingleItem,
     type OrganizerAction,
@@ -52,7 +46,6 @@
   const showOrganizer = $derived(hasSharedOrganizer());
   const showArtwork = $derived(hasSharedArtwork());
   const progress = $derived(getHistoryProgressForClip(item.clip, hub.history));
-  const localPref = $derived(getLocalPreference(hub, item.clip));
   const localSaved = $derived(getLocalSaved(hub, item.clip));
   const year = $derived(display.date ? getPublishedYear(item.published) : '');
   const hasResume = $derived(
@@ -76,14 +69,6 @@
 
   function handleOrganizerAction(action: OrganizerAction) {
     organizer.open([item.clip], action);
-  }
-
-  async function toggleLike() {
-    await setLocalPreference(hub, item.clip, localPref === 1 ? 0 : 1);
-  }
-
-  async function toggleSuper() {
-    await setLocalPreference(hub, item.clip, localPref === 2 ? 0 : 2);
   }
 
   async function toggleSaved() {
@@ -207,36 +192,6 @@
 
             <button
               type="button"
-              onclick={() => void toggleLike()}
-              aria-pressed={localPref === 1}
-              class={[
-                'inline-flex items-center gap-1 rounded-full border px-3 py-2 text-xs font-semibold transition',
-                localPref === 1
-                  ? 'border-white bg-white text-zinc-950'
-                  : 'border-white/14 bg-white/[0.05] text-zinc-200 hover:border-white/35',
-              ]}
-            >
-              <Icon icon={localPref === 1 ? mdiHeart : mdiHeartOutline} size="0.95rem" aria-hidden />
-              <span>喜欢</span>
-            </button>
-
-            <button
-              type="button"
-              onclick={() => void toggleSuper()}
-              aria-pressed={localPref === 2}
-              class={[
-                'inline-flex items-center gap-1 rounded-full border px-3 py-2 text-xs font-semibold transition',
-                localPref === 2
-                  ? 'border-white bg-white text-zinc-950'
-                  : 'border-white/14 bg-white/[0.05] text-zinc-200 hover:border-white/35',
-              ]}
-            >
-              <Icon icon={localPref === 2 ? mdiStar : mdiStarOutline} size="0.95rem" aria-hidden />
-              <span>特别喜欢</span>
-            </button>
-
-            <button
-              type="button"
               onclick={() => void toggleSaved()}
               aria-pressed={localSaved}
               class={[
@@ -246,7 +201,7 @@
                   : 'border-white/14 bg-white/[0.05] text-zinc-200 hover:border-white/35',
               ]}
             >
-              <Icon icon={localSaved ? mdiBookmark : mdiBookmarkOutline} size="0.95rem" aria-hidden />
+              <Icon icon={localSaved ? mdiStar : mdiStarOutline} size="0.95rem" aria-hidden />
               <span>{localSaved ? '已收藏' : '收藏'}</span>
             </button>
 

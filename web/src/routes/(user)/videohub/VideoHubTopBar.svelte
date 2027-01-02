@@ -2,20 +2,18 @@
   import { Icon } from '@immich/ui';
   import {
     mdiAlertCircleOutline,
-    mdiBookmarkOutline,
     mdiCheck,
     mdiChevronDown,
     mdiClose,
-    mdiFolderHeartOutline,
-    mdiHeartOutline,
     mdiMagnify,
     mdiRefresh,
+    mdiStarOutline,
     mdiViewGridOutline,
   } from '@mdi/js';
   import { page } from '$app/state';
   import HubMark from '../home/HubMark.svelte';
   import type { VideoHubController } from './videohub-state.svelte.ts';
-  import { FILTER_OPTIONS, type VideoHubFilter } from './videohub.ts';
+  import { FILTER_OPTIONS, normalizeVideoHubFilter, type ActiveVideoHubFilter } from './videohub.ts';
 
   interface Props {
     controller: VideoHubController;
@@ -25,17 +23,16 @@
   let searchInput = $state<HTMLInputElement | undefined>(undefined);
   let isFilterMenuOpen = $state(false);
 
-  const icons = {
+  const icons: Record<ActiveVideoHubFilter, string> = {
     all: mdiViewGridOutline,
-    liked: mdiHeartOutline,
-    bookmarked: mdiFolderHeartOutline,
-    favorites: mdiBookmarkOutline,
+    favorites: mdiStarOutline,
   };
+  const normalizedFilter = $derived(normalizeVideoHubFilter(controller.activeFilter));
   const activeOption = $derived(
-    FILTER_OPTIONS.find((option) => option.id === controller.activeFilter) ?? FILTER_OPTIONS[0],
+    FILTER_OPTIONS.find((option) => option.id === normalizedFilter) ?? FILTER_OPTIONS[0],
   );
 
-  function getOptionCount(id: VideoHubFilter): number {
+  function getOptionCount(id: ActiveVideoHubFilter): number {
     return controller.filterCounts[id];
   }
 
@@ -117,7 +114,7 @@
             <button
               type="button"
               role="option"
-              aria-selected={controller.activeFilter === option.id}
+              aria-selected={normalizedFilter === option.id}
               data-mobile-filter-option={option.id}
               onclick={(event) => {
                 event.stopPropagation();
@@ -126,7 +123,7 @@
               }}
               class={[
                 'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
-                controller.activeFilter === option.id ? 'bg-white text-black' : 'text-white/85 hover:bg-white/10',
+                normalizedFilter === option.id ? 'bg-white text-black' : 'text-white/85 hover:bg-white/10',
               ]}
             >
               <span class="flex items-center gap-2">
@@ -134,13 +131,13 @@
                 <span
                   class={[
                     'text-[11px] tabular-nums',
-                    controller.activeFilter === option.id ? 'text-black/65' : 'text-white/45',
+                    normalizedFilter === option.id ? 'text-black/65' : 'text-white/45',
                   ]}
                 >
                   {getOptionCount(option.id)}
                 </span>
               </span>
-              {#if controller.activeFilter === option.id}
+              {#if normalizedFilter === option.id}
                 <Icon icon={mdiCheck} size="0.95rem" class="text-black" aria-hidden />
               {/if}
             </button>
@@ -159,7 +156,7 @@
           <button
             type="button"
             role="tab"
-            aria-selected={controller.activeFilter === option.id}
+            aria-selected={normalizedFilter === option.id}
             aria-label={option.label}
             title={option.label}
             data-filter-tab={option.id}
@@ -169,14 +166,14 @@
             }}
             class={[
               'inline-flex shrink-0 items-center gap-1 px-2 py-2 text-xs font-medium transition-colors duration-200',
-              controller.activeFilter === option.id ? 'font-semibold text-white' : 'text-white/70 hover:text-white',
+              normalizedFilter === option.id ? 'font-semibold text-white' : 'text-white/70 hover:text-white',
             ]}
           >
             <Icon icon={icons[option.id]} size="1.15rem" aria-hidden />
             <span
               class={[
                 'hidden rounded-full px-1.5 text-[10px]/4 xl:inline-flex tabular-nums',
-                controller.activeFilter === option.id ? 'text-white' : 'text-white/70',
+                normalizedFilter === option.id ? 'text-white' : 'text-white/70',
               ]}
             >
               {getOptionCount(option.id)}

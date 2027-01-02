@@ -5,24 +5,34 @@
   import { getSourceLabel } from './library-helpers.ts';
   import type { HubModel } from './model.svelte.ts';
 
-  let { hub }: { hub: HubModel } = $props();
+  let { hub, hidden = false }: { hub: HubModel; hidden?: boolean } = $props();
 
   let assigning = $state(false);
   let query = $state('');
   let limit = $state(40);
+  let listEl = $state<HTMLElement>();
+  let lastSource = hub.source;
   const unassigned = $derived(collectUnassignedClips(hub.clips, hub.source).length);
   const entries = $derived(authorOrders.getSortedAuthors(hub.clips, hub.source));
   const filtered = $derived(entries.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase())));
   $effect(() => {
-    void hub.source;
-    query = '';
-    limit = 40;
+    const currentSource = hub.source;
+    if (currentSource !== lastSource) {
+      lastSource = currentSource;
+      query = '';
+      limit = 40;
+      listEl?.scrollTo(0, 0);
+    }
   });
 </script>
 
 <aside
   aria-label="作者侧栏"
-  class="absolute inset-y-0 left-0 z-20 flex w-[min(264px,85vw)] shrink-0 flex-col gap-2 border-r border-white/[0.06] bg-[#0d0d10] px-3 py-4 pl-[max(.75rem,env(safe-area-inset-left))] md:static md:w-48 md:bg-transparent lg:w-56"
+  {hidden}
+  class={[
+    'absolute inset-y-0 left-0 z-20 w-[min(264px,85vw)] shrink-0 flex-col gap-2 border-r border-white/[0.06] bg-[#0d0d10] px-3 py-4 pl-[max(.75rem,env(safe-area-inset-left))] md:static md:w-48 md:bg-transparent lg:w-56',
+    hidden ? 'hidden' : 'flex',
+  ]}
 >
   <section aria-label={getSourceLabel(hub.source) + '作者'} class="flex h-full min-h-0 flex-col gap-2">
     <h2 class="px-2 text-xs font-semibold tracking-wide text-zinc-400">
@@ -36,7 +46,7 @@
       oninput={() => (limit = 40)}
       class="mb-2 h-9 shrink-0 w-full rounded-xl bg-white/5 px-3 text-sm"
     />
-    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain immich-scrollbar">
+    <div bind:this={listEl} class="min-h-0 flex-1 overflow-y-auto overscroll-contain immich-scrollbar">
       {#each filtered.slice(0, limit) as author (author.name)}
         <button
           type="button"

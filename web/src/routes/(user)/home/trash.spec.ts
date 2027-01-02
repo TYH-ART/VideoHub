@@ -65,8 +65,8 @@ test('searches trash items, restores single and all items without physical delet
   expect(organizer.removed).toEqual([]);
   await expect.element(trashSection.getByText('回收站为空')).toBeVisible();
 
-  await trashSection.getByRole('button', { name: '返回视频库', exact: true }).first().click();
-  expect(navigateSpy).toHaveBeenCalledWith('library');
+  await trashSection.getByRole('button', { name: '返回首页', exact: true }).first().click();
+  expect(navigateSpy).toHaveBeenCalledWith('home', 'all');
 
   hub.destroy();
   localStorage.clear();

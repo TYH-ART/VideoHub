@@ -769,26 +769,41 @@ describe('HubModel', () => {
     hub.destroy();
   });
 
-  test('persists and restores autoNext and resumeEnabled per userId', async ({ router }) => {
+  test('keeps autoNext disabled even with legacy config while persisting resumeEnabled per userId', async ({
+    router,
+  }) => {
     await router.goto('/home');
     await authManager.load();
+
+    localStorage.setItem(
+      `${PLAYBACK_STORAGE_PREFIX}${adminUserId}`,
+      JSON.stringify({ autoNext: true, resumeEnabled: false }),
+    );
+
+    const legacyHub = new HubModel();
+    await legacyHub.load();
+    expect(legacyHub.autoNext).toBe(false);
+    expect(legacyHub.resumeEnabled).toBe(false);
+    legacyHub.destroy();
+
+    localStorage.removeItem(`${PLAYBACK_STORAGE_PREFIX}${adminUserId}`);
 
     const hub = new HubModel();
     expect(hub.autoNext).toBe(false);
     expect(hub.resumeEnabled).toBe(true);
 
     hub.savePlayback(true, false);
-    expect(hub.autoNext).toBe(true);
+    expect(hub.autoNext).toBe(false);
     expect(hub.resumeEnabled).toBe(false);
     expect(JSON.parse(localStorage.getItem(`${PLAYBACK_STORAGE_PREFIX}${adminUserId}`) ?? '{}')).toEqual({
-      autoNext: true,
+      autoNext: false,
       resumeEnabled: false,
     });
     hub.destroy();
 
     const reloadedHub = new HubModel();
     await reloadedHub.load();
-    expect(reloadedHub.autoNext).toBe(true);
+    expect(reloadedHub.autoNext).toBe(false);
     expect(reloadedHub.resumeEnabled).toBe(false);
     reloadedHub.destroy();
 
@@ -799,13 +814,15 @@ describe('HubModel', () => {
     const user2Hub = new HubModel();
     expect(user2Hub.autoNext).toBe(false);
     expect(user2Hub.resumeEnabled).toBe(true);
-    user2Hub.savePlayback(false, false);
+    user2Hub.savePlayback(true, false);
+    expect(user2Hub.autoNext).toBe(false);
+    expect(user2Hub.resumeEnabled).toBe(false);
     expect(JSON.parse(localStorage.getItem(`${PLAYBACK_STORAGE_PREFIX}user-playback-2`) ?? '{}')).toEqual({
       autoNext: false,
       resumeEnabled: false,
     });
     expect(JSON.parse(localStorage.getItem(`${PLAYBACK_STORAGE_PREFIX}${adminUserId}`) ?? '{}')).toEqual({
-      autoNext: true,
+      autoNext: false,
       resumeEnabled: false,
     });
     user2Hub.destroy();
@@ -841,7 +858,7 @@ describe('HubModel', () => {
     expect(hub.error).toBe('');
     expect(hub.clips).toEqual([]);
     expect(hub.history['settings-hist-1']).toMatchObject({ time: 18, duration: 120 });
-    expect(hub.autoNext).toBe(true);
+    expect(hub.autoNext).toBe(false);
     expect(hub.resumeEnabled).toBe(false);
     expect(api.searchAssets).not.toHaveBeenCalled();
 

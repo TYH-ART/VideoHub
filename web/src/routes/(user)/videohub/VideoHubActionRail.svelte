@@ -1,11 +1,9 @@
 <script lang="ts">
   import { Icon } from '@immich/ui';
   import {
-    mdiBookmark,
-    mdiBookmarkOutline,
-    mdiHeart,
-    mdiHeartOutline,
     mdiInformationOutline,
+    mdiStar,
+    mdiStarOutline,
     mdiTrashCanOutline,
     mdiVolumeHigh,
     mdiVolumeOff,
@@ -26,7 +24,6 @@
   let { controller, item, onToggleMute, onOpenInfo, onCleanScreen, onRequestTrash }: Props = $props();
 
   const isPendingFavorite = $derived(controller.isPendingFavorite(item.douyinId));
-  const isLiked = $derived(controller.isItemLiked(item));
 </script>
 
 <aside
@@ -34,27 +31,6 @@
   aria-label="作品操作栏"
   class="absolute right-[max(env(safe-area-inset-right,0px),0.625rem)] bottom-[calc(max(env(safe-area-inset-bottom,0px),0.5rem)+3.75rem)] z-20 flex flex-col items-center gap-2.5 sm:right-[max(env(safe-area-inset-right,0px),1.25rem)] sm:bottom-20 sm:gap-3"
 >
-  <button
-    type="button"
-    title={isLiked ? '取消点赞' : '点赞'}
-    aria-label={isLiked ? '取消点赞' : '点赞'}
-    aria-pressed={isLiked}
-    data-testid="like-button"
-    onclick={() => controller.toggleLike(item)}
-    class="group flex flex-col items-center gap-1"
-  >
-    <span
-      class={[
-        'flex size-11 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95',
-        isLiked
-          ? 'border-rose-400/70 bg-rose-500/25 text-rose-300 shadow-[0_0_18px_rgba(244,63,94,0.34)]'
-          : 'border-white/15 bg-black/55 text-white group-hover:border-white/30',
-      ]}
-    >
-      <Icon icon={isLiked ? mdiHeart : mdiHeartOutline} size="1.3rem" aria-hidden />
-    </span>
-  </button>
-
   <button
     type="button"
     title={item.isFavorite ? '取消收藏' : '收藏作品'}
@@ -73,7 +49,7 @@
           : 'border-white/15 bg-black/55 text-white group-hover:border-white/30',
       ]}
     >
-      <Icon icon={item.isFavorite ? mdiBookmark : mdiBookmarkOutline} size="1.3rem" aria-hidden />
+      <Icon icon={item.isFavorite ? mdiStar : mdiStarOutline} size="1.3rem" aria-hidden />
     </span>
   </button>
 

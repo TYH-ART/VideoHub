@@ -127,8 +127,9 @@ describe('CinemaView', () => {
     const textPosters = page.getByTestId('cinema-text-poster');
     expect(textPosters.elements().length).toBeGreaterThan(0);
 
-    const movieLikeBtn = page.getByRole('button', { name: '喜欢 星际穿越', exact: true }).first();
-    await expect.element(movieLikeBtn).toHaveAttribute('aria-pressed', 'false');
+    const movieSaveBtn = page.getByRole('button', { name: '收藏 星际穿越', exact: true }).first();
+    await expect.element(movieSaveBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect.element(page.getByRole('button', { name: '喜欢 星际穿越', exact: true })).not.toBeInTheDocument();
 
     await page.getByRole('button', { name: '播放 星际穿越', exact: true }).first().click();
     expect(playQueueSpy).toHaveBeenCalledWith([movie]);

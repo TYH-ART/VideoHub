@@ -1,6 +1,7 @@
 import { normalizeSearchString } from '#lib/utils/string-utils.ts';
 import type { AssetResponseDto } from '@immich/sdk';
-import type { Clip } from './model.svelte.ts';
+import { folders } from './folders.svelte.ts';
+import type { Clip, HubModel } from './model.svelte.ts';
 
 export type SourceFilter = 'all' | 'bilibili' | 'douyin' | 'youtube' | 'x' | 'instagram' | 'other';
 export type PlatformRecordFilter = 'all' | 'liked' | 'saved';
@@ -375,4 +376,36 @@ export function buildHistoryGroups(
       label: group.label,
       items: buckets[group.id],
     }));
+}
+
+export function collectFolderSavedIds(
+  folderItems: readonly { ids: readonly string[] }[] = folders.items,
+): Set<string> {
+  const ids = new Set<string>();
+  for (const folder of folderItems) {
+    for (const id of folder.ids) {
+      ids.add(id);
+    }
+  }
+  return ids;
+}
+
+export function isClipSaved(
+  hub: Partial<Pick<HubModel, 'saved' | 'platformSaved'>>,
+  clip: Clip,
+  folderSavedIds?: ReadonlySet<string>,
+): boolean {
+  const platformOrDefault =
+    typeof hub.platformSaved === 'function'
+      ? hub.platformSaved(clip)
+      : typeof hub.saved === 'function'
+        ? hub.saved(clip)
+        : Boolean(clip.asset?.isFavorite);
+  if (platformOrDefault) {
+    return true;
+  }
+  if (folderSavedIds) {
+    return folderSavedIds.has(clip.id);
+  }
+  return folders.items.some((folder) => folder.ids.includes(clip.id));
 }

@@ -104,15 +104,10 @@
   import {
     mdiAccountEditOutline,
     mdiAccountOutline,
-    mdiBookmark,
-    mdiBookmarkOutline,
     mdiCheck,
-    mdiCloseCircleOutline,
     mdiDeleteOutline,
     mdiDotsVertical,
     mdiFolderPlusOutline,
-    mdiHeart,
-    mdiHeartOutline,
     mdiImageAlbum,
     mdiImageMultipleOutline,
     mdiImageOutline,
@@ -129,6 +124,7 @@
   import { artwork } from './artwork.svelte.ts';
   import { display } from './display.svelte.ts';
   import { folders } from './folders.svelte.ts';
+  import { isClipSaved } from './library-helpers.ts';
   import type { HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
 
@@ -246,9 +242,9 @@
   const publishedLabel = $derived(display.date ? display.published(clip).trim() : '');
   const showDuration = $derived(display.duration && Boolean(durationLabel));
   const showProgress = $derived(display.progress && progressPercent > 0);
-  const preferenceLevel = $derived(hub.preference(clip));
   const isSaved = $derived(hub.saved(clip));
   const clipFolderCount = $derived(folders.items.filter((folder) => folder.ids.includes(clip.id)).length);
+  const isAnySaved = $derived(isClipSaved(hub, clip));
   const isPinned = $derived(
     Boolean(authorName && (hub.pinned.includes(authorName) || hub.pinned.includes(clip.author))),
   );
@@ -359,13 +355,6 @@
     openSelfMenu(menuPlacement);
   }
 
-  function handleSelectPreference(event: MouseEvent, level: number) {
-    event.stopPropagation();
-    const targetLevel = level > 0 && preferenceLevel === level ? 0 : level;
-    void hub.setPreference(clip, targetLevel);
-    closeSelfMenu();
-  }
-
   async function handleToggleSaved(event: MouseEvent) {
     event.stopPropagation();
     if (saving) {
@@ -441,66 +430,6 @@
       style:bottom={menuPlacement.bottom === undefined ? undefined : `${menuPlacement.bottom}px`}
       class="immich-scrollbar fixed z-50 max-h-[min(78dvh,30rem)] w-52 overflow-y-auto rounded-xl border border-white/14 bg-zinc-900/96 p-1.5 shadow-[0_16px_42px_rgba(0,0,0,0.84)] backdrop-blur-xl"
     >
-      <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-500">本地点赞</p>
-      <button
-        type="button"
-        role="menuitem"
-        onclick={(event) => handleSelectPreference(event, 1)}
-        class={[
-          'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition',
-          preferenceLevel === 1 ? 'bg-white text-zinc-950' : 'text-zinc-200 hover:bg-white/8',
-        ]}
-      >
-        <span class="flex items-center gap-2">
-          <Icon
-            icon={preferenceLevel === 1 ? mdiHeart : mdiHeartOutline}
-            size="0.95rem"
-            class={preferenceLevel === 1 ? 'text-zinc-950' : 'text-rose-400'}
-            aria-hidden
-          />
-          <span>点赞</span>
-        </span>
-        {#if preferenceLevel === 1}
-          <Icon icon={mdiCheck} size="0.9rem" aria-hidden />
-        {/if}
-      </button>
-
-      <button
-        type="button"
-        role="menuitem"
-        onclick={(event) => handleSelectPreference(event, 2)}
-        class={[
-          'mt-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition',
-          preferenceLevel === 2 ? 'bg-white text-zinc-950' : 'text-zinc-200 hover:bg-white/8',
-        ]}
-      >
-        <span class="flex items-center gap-2">
-          <Icon
-            icon={preferenceLevel === 2 ? mdiStar : mdiStarOutline}
-            size="0.95rem"
-            class={preferenceLevel === 2 ? 'text-zinc-950' : 'text-amber-400'}
-            aria-hidden
-          />
-          <span>特别喜欢</span>
-        </span>
-        {#if preferenceLevel === 2}
-          <Icon icon={mdiCheck} size="0.9rem" aria-hidden />
-        {/if}
-      </button>
-
-      {#if preferenceLevel > 0}
-        <button
-          type="button"
-          role="menuitem"
-          onclick={(event) => handleSelectPreference(event, 0)}
-          class="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-400 transition hover:bg-white/8 hover:text-zinc-200"
-        >
-          <Icon icon={mdiCloseCircleOutline} size="0.95rem" aria-hidden />
-          <span>取消点赞</span>
-        </button>
-      {/if}
-
-      <div class="my-1 border-t border-white/8"></div>
       <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-500">收藏与分组</p>
       <button
         type="button"
@@ -514,9 +443,9 @@
       >
         <span class="flex items-center gap-2">
           <Icon
-            icon={isSaved ? mdiBookmark : mdiBookmarkOutline}
+            icon={isSaved ? mdiStar : mdiStarOutline}
             size="0.95rem"
-            class={isSaved ? 'text-zinc-950' : 'text-zinc-300'}
+            class={isSaved ? 'text-zinc-950' : 'text-amber-400'}
             aria-hidden
           />
           <span>{isSaved ? '移出默认收藏' : '加入默认收藏'}</span>
@@ -705,31 +634,14 @@
         </span>
       {/if}
 
-      {#if preferenceLevel > 0 || isSaved}
+      {#if isAnySaved}
         <div class="pointer-events-none absolute top-2 right-2 flex items-center gap-1">
-          {#if isSaved}
-            <span
-              title="默认收藏"
-              class="flex size-6 items-center justify-center rounded-full bg-black/60 text-white shadow-md backdrop-blur-xs"
-            >
-              <Icon icon={mdiBookmark} size="0.88rem" aria-hidden />
-            </span>
-          {/if}
-          {#if preferenceLevel === 2}
-            <span
-              title="特别喜欢"
-              class="flex size-6 items-center justify-center rounded-full bg-black/60 text-amber-400 shadow-md backdrop-blur-xs"
-            >
-              <Icon icon={mdiStar} size="0.95rem" aria-hidden />
-            </span>
-          {:else if preferenceLevel === 1}
-            <span
-              title="点赞"
-              class="flex size-6 items-center justify-center rounded-full bg-black/60 text-rose-400 shadow-md backdrop-blur-xs"
-            >
-              <Icon icon={mdiHeart} size="0.88rem" aria-hidden />
-            </span>
-          {/if}
+          <span
+            title="已收藏"
+            class="flex size-6 items-center justify-center rounded-full bg-black/60 text-amber-400 shadow-md backdrop-blur-xs"
+          >
+            <Icon icon={mdiStar} size="0.95rem" aria-hidden />
+          </span>
         </div>
       {/if}
 

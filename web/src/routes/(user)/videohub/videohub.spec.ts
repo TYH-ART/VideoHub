@@ -2,6 +2,7 @@ import { factory } from '#test/unit/factories.ts';
 import { AssetTypeEnum, setBaseUrl } from '@immich/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  FILTER_OPTIONS,
   collectDouyinVideos,
   extractDouyinId,
   extractDouyinIdFromMeta,
@@ -19,6 +20,7 @@ import {
   getVideoLikesStorageKey,
   isCinemaVideoHubAsset,
   isSlideshowAsset,
+  normalizeVideoHubFilter,
   parseDouyinDescription,
   readVideoHistory,
   readVideoLikes,
@@ -146,12 +148,27 @@ describe('videohub utilities', () => {
       'u1',
     );
 
+    expect(FILTER_OPTIONS).toEqual([
+      { id: 'all', label: '全部' },
+      { id: 'favorites', label: '收藏' },
+    ]);
+    expect(normalizeVideoHubFilter('all')).toBe('all');
+    expect(normalizeVideoHubFilter('liked')).toBe('all');
+    expect(normalizeVideoHubFilter('bookmarked')).toBe('all');
+    expect(normalizeVideoHubFilter('favorites')).toBe('favorites');
+
     expect(filterVideoHubItems(items, 'all', '').map((item) => item.douyinId)).toEqual([
       '7321098765432109001',
       '7321098765432109002',
     ]);
-    expect(filterVideoHubItems(items, 'liked', '').map((item) => item.douyinId)).toEqual(['7321098765432109001']);
-    expect(filterVideoHubItems(items, 'bookmarked', '').map((item) => item.douyinId)).toEqual(['7321098765432109002']);
+    expect(filterVideoHubItems(items, 'liked', '').map((item) => item.douyinId)).toEqual([
+      '7321098765432109001',
+      '7321098765432109002',
+    ]);
+    expect(filterVideoHubItems(items, 'bookmarked', '').map((item) => item.douyinId)).toEqual([
+      '7321098765432109001',
+      '7321098765432109002',
+    ]);
     expect(filterVideoHubItems(items, 'favorites', '').map((item) => item.douyinId)).toEqual(['7321098765432109002']);
     expect(filterVideoHubItems(items, 'all', '飞手小王 夜景').map((item) => item.douyinId)).toEqual([
       '7321098765432109001',
@@ -197,9 +214,9 @@ describe('videohub utilities', () => {
 
     expect(formatDuration(65)).toBe('01:05');
     expect(getFilterLabel('all')).toBe('全部');
-    expect(getFilterLabel('liked')).toBe('点赞');
-    expect(getFilterLabel('bookmarked')).toBe('收藏目录');
-    expect(getFilterLabel('favorites')).toBe('收藏夹');
+    expect(getFilterLabel('liked')).toBe('全部');
+    expect(getFilterLabel('bookmarked')).toBe('全部');
+    expect(getFilterLabel('favorites')).toBe('收藏');
   });
 
   it('persists watch history under videohub:history:<userId> and resolves resume positions safely', () => {
@@ -331,7 +348,7 @@ describe('videohub utilities', () => {
     expect(items[2].douyinId).toBe('7725648708775300380');
 
     const likedFilter = filterVideoHubItems(items, 'liked', '', new Set(['asset-b']));
-    expect(likedFilter.map((entry) => entry.asset.id)).toEqual(['asset-meta', 'asset-real-video', 'asset-b']);
+    expect(likedFilter).toHaveLength(4);
     expect(filterVideoHubItems(items, 'favorites', '', new Set(['asset-b']))).toEqual([]);
 
     localStorage.clear();

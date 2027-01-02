@@ -176,15 +176,21 @@ describe('Player exit, history and HubModel popstate', () => {
     flushSync();
   }
 
-  it('keeps only like and save between the player title and screen controls', () => {
+  it('keeps only save between the player title and screen controls', () => {
     openPlayer([makeClip('first'), makeClip('second')]);
     const header = target.querySelector('header')!;
     const actions = [...header.querySelectorAll<HTMLElement>('[data-testid]')].map((item) => item.dataset.testid);
-    expect(actions.slice(actions.indexOf('player-like'), actions.indexOf('player-clean-screen'))).toEqual([
-      'player-like',
+    expect(actions.slice(actions.indexOf('player-save'), actions.indexOf('player-clean-screen'))).toEqual([
       'player-save',
     ]);
-    for (const id of ['player-counter', 'player-prev', 'player-next', 'player-super-like', 'player-capture-cover']) {
+    for (const id of [
+      'player-like',
+      'player-counter',
+      'player-prev',
+      'player-next',
+      'player-super-like',
+      'player-capture-cover',
+    ]) {
       expect(actions).not.toContain(id);
     }
   });

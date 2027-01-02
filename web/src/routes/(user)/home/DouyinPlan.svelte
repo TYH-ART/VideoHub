@@ -28,7 +28,7 @@
     placeholder="https://www.douyin.com/video/…"
     bind:value={raw}></textarea>
   {#if hub.assembling || hub.loading || hub.error}
-    <p>等待视频库完整加载后再查重。</p>
+    <p>等待视频列表完整加载后再查重。</p>
   {:else if raw.trim()}
     <p role="status" class="my-3">
       已入库 {plan.existing.length} · 待补 {plan.missing.length} · 清单内重复 {plan.repeated} · 未识别 {plan.invalid

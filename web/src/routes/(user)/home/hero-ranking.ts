@@ -5,7 +5,7 @@ export interface HeroCandidate<T = unknown> {
   hasGoodCover: boolean;
   unseen: boolean;
   portrait: boolean;
-  preference: number;
+  saved: boolean;
   pinned: boolean;
 }
 
@@ -54,15 +54,14 @@ export function normalizeHeroAuthor(author: string): string {
 }
 
 export function computeHeroBaseScore(
-  candidate: Pick<HeroCandidate, 'hasGoodCover' | 'unseen' | 'portrait' | 'preference' | 'pinned'>,
+  candidate: Pick<HeroCandidate, 'hasGoodCover' | 'unseen' | 'portrait' | 'saved' | 'pinned'>,
   preferUnseen: boolean,
 ): number {
-  const preference = Number.isFinite(candidate.preference) ? candidate.preference : 0;
   return (
     (candidate.hasGoodCover ? 12 : 0) +
     (preferUnseen && candidate.unseen ? 6 : 0) +
     (candidate.portrait ? 0 : 3) +
-    preference +
+    (candidate.saved ? 2 : 0) +
     (candidate.pinned ? 1 : 0)
   );
 }

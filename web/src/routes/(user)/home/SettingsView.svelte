@@ -5,12 +5,14 @@
     mdiChevronDown,
     mdiClose,
     mdiCogOutline,
+    mdiHarddisk,
     mdiMagnify,
     mdiPlayCircleOutline,
     mdiRefresh,
   } from '@mdi/js';
   import AuthorSettings from './AuthorSettings.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
+  import VideoSourcesSettings from './VideoSourcesSettings.svelte';
   import {
     AVATAR_MODE_OPTIONS,
     DEFAULT_AVATAR_MODE,
@@ -25,7 +27,7 @@
   import type { HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
 
-  type SettingsGroup = 'all' | 'appearance' | 'playback' | 'info' | 'authors';
+  type SettingsGroup = 'all' | 'sources' | 'appearance' | 'playback' | 'info' | 'authors';
 
   interface Props {
     hub: HubModel;
@@ -44,17 +46,20 @@
 
   const GROUP_TABS: Array<{ id: SettingsGroup; label: string }> = [
     { id: 'all', label: '全部' },
+    { id: 'sources', label: '视频来源' },
     { id: 'appearance', label: '外观布局' },
-    { id: 'playback', label: '播放交互' },
+    { id: 'playback', label: '播放与历史' },
     { id: 'info', label: '刷视频信息' },
     { id: 'authors', label: '作者排序' },
   ];
+
+  const DISPLAY_INFO_FIELDS = INFO_FIELDS.filter((field) => field.key !== 'autoplay');
 
   const normalizedQuery = $derived(searchQuery.trim().toLowerCase());
   const isSearching = $derived(normalizedQuery.length > 0);
   const historyCount = $derived(Object.keys(hub.history).length);
   const removedCount = $derived(organizer.removed.length);
-  const enabledInfoCount = $derived(INFO_FIELDS.filter((field) => info.show(field.key)).length);
+  const enabledInfoCount = $derived(DISPLAY_INFO_FIELDS.filter((field) => info.show(field.key)).length);
   const densityLabel = $derived(`${Number(display.density.toFixed(2))}x`);
 
   const hasCustomDisplay = $derived(
@@ -84,6 +89,11 @@
       .filter(Boolean)
       .every((term) => haystack.includes(term));
   }
+
+  const showSourcesGroup = $derived(
+    (isSearching || activeGroup === 'all' || activeGroup === 'sources') &&
+      matchesKeywords('视频来源 多硬盘 硬盘 外接硬盘 目录 路径 扫描 移除 在线 离线 合并 sources'),
+  );
 
   const navOptions = [
     { id: 'text', name: '仅文字' },
@@ -126,23 +136,21 @@
   const discoveryRows = $derived(
     discoveryOptions.filter((row) => matchesKeywords('播放交互 首页 推荐', row.label, row.detail)),
   );
-  const showCleanStartRow = $derived(matchesKeywords('播放交互 刷视频默认清屏 清屏 隐藏信息 cleanStart'));
-  const showConfirmRemoveRow = $derived(matchesKeywords('播放交互 删除前确认 移入回收站 确认 confirmRemove'));
-  const showAutoNextRow = $derived(matchesKeywords('播放交互 播放设置 自动连播 连播 autoNext'));
-  const showResumeRow = $derived(matchesKeywords('播放交互 播放设置 断点续播 续播 resume'));
-  const showClearHistoryRow = $derived(matchesKeywords('播放交互 清空观看历史 观看历史 进度 history'));
+  const showCleanStartRow = $derived(matchesKeywords('播放交互 播放与历史 刷视频默认清屏 清屏 隐藏信息 cleanStart'));
+  const showConfirmRemoveRow = $derived(matchesKeywords('播放交互 播放与历史 删除前确认 移入回收站 确认 confirmRemove'));
+  const showResumeRow = $derived(matchesKeywords('播放交互 播放与历史 播放设置 断点续播 续播 resume'));
+  const showClearHistoryRow = $derived(matchesKeywords('播放交互 播放与历史 清空观看历史 观看历史 进度 history'));
   const showPlaybackGroup = $derived(
     (isSearching || activeGroup === 'all' || activeGroup === 'playback') &&
       (discoveryRows.length > 0 ||
         showCleanStartRow ||
         showConfirmRemoveRow ||
-        showAutoNextRow ||
         showResumeRow ||
         showClearHistoryRow),
   );
 
   const visibleInfoFields = $derived(
-    INFO_FIELDS.filter((field) => matchesKeywords('刷视频信息字段 信息显示', field.label, field.key)),
+    DISPLAY_INFO_FIELDS.filter((field) => matchesKeywords('刷视频信息字段 信息显示', field.label, field.key)),
   );
   const showInfoGroup = $derived(
     (isSearching || activeGroup === 'all' || activeGroup === 'info') && visibleInfoFields.length > 0,
@@ -155,7 +163,9 @@
   );
   const isAuthorsExpanded = $derived(isSearching || activeGroup === 'authors' || authorOpen);
 
-  const hasAnyVisibleSection = $derived(showAppearanceGroup || showPlaybackGroup || showInfoGroup || showAuthorsGroup);
+  const hasAnyVisibleSection = $derived(
+    showSourcesGroup || showAppearanceGroup || showPlaybackGroup || showInfoGroup || showAuthorsGroup,
+  );
 
   function selectGroup(group: SettingsGroup) {
     activeGroup = group;
@@ -167,12 +177,8 @@
     }
   }
 
-  function toggleAutoNext() {
-    hub.savePlayback(!hub.autoNext, hub.resumeEnabled);
-  }
-
   function toggleResumeEnabled() {
-    hub.savePlayback(hub.autoNext, !hub.resumeEnabled);
+    hub.savePlayback(false, !hub.resumeEnabled);
   }
 
   function toggleAuthorSection() {
@@ -256,7 +262,7 @@
       </div>
       <div class="min-w-0">
         <h1 class="text-xl font-bold tracking-tight text-white sm:text-2xl">设置</h1>
-        <p class="text-xs text-zinc-400 sm:text-sm">外观密度、头像显示、播放交互与作者排序</p>
+        <p class="text-xs text-zinc-400 sm:text-sm">多硬盘视频来源、外观布局、播放与历史、作者排序</p>
       </div>
     </div>
 
@@ -292,7 +298,7 @@
       <input
         type="search"
         bind:value={searchQuery}
-        placeholder="搜索设置项（如 密度、头像、清屏、删除、连播、文案）…"
+        placeholder="搜索设置项（如 视频来源、硬盘、密度、头像、清屏、续播、文案）…"
         aria-label="搜索设置"
         class="min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none"
       />
@@ -345,6 +351,16 @@
     </div>
   {:else}
     <div class="flex flex-col gap-5">
+      {#if showSourcesGroup}
+        <section aria-label="视频来源" class="overflow-hidden rounded-2xl border border-white/10 bg-[#141414]">
+          <div class="flex items-center gap-2 border-b border-white/[0.06] bg-white/[0.02] px-4 py-3 sm:px-5">
+            <Icon icon={mdiHarddisk} size="1.1rem" class="shrink-0 text-white" aria-hidden />
+            <h2 class="text-sm font-semibold text-white">多硬盘视频来源</h2>
+          </div>
+          <VideoSourcesSettings onChanged={() => hub.reloadLibrary()} />
+        </section>
+      {/if}
+
       {#if showAppearanceGroup}
         <section aria-label="外观与布局" class="overflow-hidden rounded-2xl border border-white/10 bg-[#141414]">
           <div
@@ -561,13 +577,6 @@
               </div>
             {/if}
 
-            {#if showAutoNextRow}
-              <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-                <span id="setting-auto-next-label" class="text-sm font-medium text-zinc-100">自动连播</span>
-                {@render toggleSwitch(hub.autoNext, 'setting-auto-next-label', toggleAutoNext)}
-              </div>
-            {/if}
-
             {#if showResumeRow}
               <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
                 <span id="setting-resume-label" class="text-sm font-medium text-zinc-100">断点续播</span>
@@ -618,7 +627,7 @@
               </svg>
               <span class="text-sm font-semibold text-zinc-100">刷视频信息字段</span>
               <span class="rounded-full bg-white/[0.08] px-2 py-0.5 text-[11px] text-zinc-300 tabular-nums">
-                {enabledInfoCount} / {INFO_FIELDS.length}
+                {enabledInfoCount} / {DISPLAY_INFO_FIELDS.length}
               </span>
             </div>
             <Icon icon={mdiChevronDown} size="1.15rem" class={chevronClass(isInfoExpanded)} aria-hidden />
@@ -659,6 +668,7 @@
           {/if}
         </section>
       {/if}
+
     </div>
   {/if}
 </div>

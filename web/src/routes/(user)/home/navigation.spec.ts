@@ -61,17 +61,22 @@ test('V toggles the current platform author panel and refreshes recommendations 
   await expect.element(panel).toBeVisible();
   await mark.click();
   await expect.element(panel).not.toBeInTheDocument();
+  expect(document.querySelector('aside')?.hasAttribute('hidden')).toBe(true);
   await mark.click();
   await expect.element(panel).toBeVisible();
   expect(hub.source).toBe('bilibili');
   expect(hub.query).toBe('保留筛选');
   hub.navigate('home', 'all');
   await tick();
-  const before = Boolean(document.querySelector('aside'));
+  expect(document.querySelector('aside')).toBeNull();
+  await mark.click();
+  await tick();
+  expect(hub.homeRevision).toBe(0);
+  expect(document.querySelector('aside')).toBeNull();
   await mark.dblClick();
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await tick();
   expect(hub.homeRevision).toBe(1);
-  expect(Boolean(document.querySelector('aside'))).toBe(before);
+  expect(document.querySelector('aside')).toBeNull();
   hub.destroy();
 });
 
@@ -104,7 +109,10 @@ test('limits the author sidebar to the three primary platforms and previews coll
   await tick();
   expect(document.querySelector('aside')).toBeNull();
   hub.source = 'douyin';
-  for (const view of ['history', 'favorites', 'cinema', 'library', 'settings', 'author', 'import', 'trash']) {
+  hub.view = 'author';
+  await tick();
+  expect(document.querySelector('aside')?.hasAttribute('hidden')).toBe(true);
+  for (const view of ['history', 'favorites', 'cinema', 'library', 'settings', 'import', 'trash']) {
     hub.view = view;
     await tick();
     expect(document.querySelector('aside')).toBeNull();
@@ -122,14 +130,41 @@ test('switches labels and icons without changing accessible names', async () => 
   await page.viewport(1024, 768);
   const hub = new HubModel();
   await render(HomeTopBar, { hub });
-  const link = page.getByRole('link', { name: '管理' });
+  expect(document.querySelector('nav a[href*="view=library"]')).toBeNull();
+  const link = page.getByRole('link', { name: '影视' });
   for (const mode of ['icon', 'text', 'stacked'] as const) {
     display.setNavMode(mode);
     await tick();
-    expect(link.element().textContent?.trim()).toBe(mode === 'icon' ? '' : '管理');
+    expect(link.element().textContent?.trim()).toBe(mode === 'icon' ? '' : '影视');
     expect(!!link.element().querySelector('svg')).toBe(mode !== 'text');
   }
   display.reset();
+  hub.destroy();
+});
+
+test('preserves douyin author sidebar DOM, search, and collapse state when returning from author view', async () => {
+  await page.viewport(1280, 800);
+  const hub = new HubModel();
+  hub.source = 'douyin';
+  await render(HomeShell, { hub });
+  const asideBefore = document.querySelector('aside');
+  expect(asideBefore).not.toBeNull();
+  const searchInput = page.getByRole('searchbox', { name: '搜索作者' });
+  await searchInput.fill('测试作者');
+  const mark = page.getByTestId('hub-mark');
+  await mark.click();
+  expect(hub.authorsOpen).toBe(false);
+  hub.navigate('author', 'douyin', '测试作者');
+  await tick();
+  expect(document.querySelector('aside')).toBe(asideBefore);
+  expect(asideBefore?.hasAttribute('hidden')).toBe(true);
+  hub.navigate('home', 'douyin');
+  await tick();
+  expect(document.querySelector('aside')).toBe(asideBefore);
+  expect(hub.authorsOpen).toBe(false);
+  await mark.click();
+  expect(hub.authorsOpen).toBe(true);
+  await expect.element(searchInput).toHaveValue('测试作者');
   hub.destroy();
 });
 

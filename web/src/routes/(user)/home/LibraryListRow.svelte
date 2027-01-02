@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@immich/ui';
-  import { mdiCheck, mdiDotsVertical, mdiHeart, mdiHeartOutline, mdiPlay } from '@mdi/js';
+  import { mdiCheck, mdiDotsVertical, mdiPlay, mdiStar, mdiStarOutline } from '@mdi/js';
   import CoverFrameModal from './CoverFrameModal.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
   import { artwork } from './artwork.svelte.ts';
@@ -13,6 +13,7 @@
     getHistoryProgress,
     getSourceLabel,
     hasClipCover,
+    isClipSaved,
     type HistoryEntry,
   } from './library-helpers.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
@@ -45,8 +46,8 @@
   let contextMenu = $state<{ x: number; y: number } | null>(null);
   let coverPickerOpen = $state(false);
 
-  const preference = $derived(hub.preference(clip));
   const isSaved = $derived(hub.saved(clip));
+  const isAnySaved = $derived(isClipSaved(hub, clip));
   const customCover = $derived(artwork.cover(clip.id));
   const effectiveCover = $derived(customCover || (hasClipCover(clip) ? clip.cover : ''));
   const showCover = $derived(Boolean(effectiveCover) && !coverFailed);
@@ -191,21 +192,12 @@
       </div>
     {/if}
 
-    {#if preference === 2}
+    {#if isAnySaved}
       <span
-        class="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-amber-400 text-[#191202] shadow-md"
-        aria-label="特别喜欢"
+        class="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-amber-400 shadow-md backdrop-blur-xs"
+        aria-label="已收藏"
       >
-        <svg class="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
-        </svg>
-      </span>
-    {:else if preference === 1}
-      <span
-        class="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-rose-500 text-white shadow-md"
-        aria-label="喜欢"
-      >
-        <Icon icon={mdiHeart} size="0.8rem" aria-hidden />
+        <Icon icon={mdiStar} size="0.9rem" aria-hidden />
       </span>
     {/if}
 
@@ -329,70 +321,18 @@
     <div class="flex shrink-0 items-center gap-1 sm:gap-1.5">
       <button
         type="button"
-        title={preference === 1 ? '取消喜欢' : '标记为喜欢'}
-        aria-label={preference === 1 ? '取消喜欢' : '标记为喜欢'}
-        aria-pressed={preference === 1}
-        onclick={() => void hub.setPreference(clip, preference === 1 ? 0 : 1)}
-        class={[
-          'flex size-8 items-center justify-center rounded-full border transition sm:size-9',
-          preference === 1
-            ? 'border-rose-500/60 bg-rose-500/18 text-rose-400'
-            : 'border-white/10 bg-[#191c1c] text-zinc-400 hover:border-white/25 hover:text-rose-400',
-        ]}
-      >
-        <Icon icon={preference === 1 ? mdiHeart : mdiHeartOutline} size="1rem" aria-hidden />
-      </button>
-
-      <button
-        type="button"
-        title={preference === 2 ? '取消特别喜欢' : '标记为特别喜欢'}
-        aria-label={preference === 2 ? '取消特别喜欢' : '标记为特别喜欢'}
-        aria-pressed={preference === 2}
-        onclick={() => void hub.setPreference(clip, preference === 2 ? 0 : 2)}
-        class={[
-          'flex size-8 items-center justify-center rounded-full border transition sm:size-9',
-          preference === 2
-            ? 'border-amber-400/65 bg-amber-400/16 text-amber-400'
-            : 'border-white/10 bg-[#191c1c] text-zinc-400 hover:border-white/25 hover:text-amber-300',
-        ]}
-      >
-        {#if preference === 2}
-          <svg class="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
-          </svg>
-        {:else}
-          <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path
-              stroke-linejoin="round"
-              d="m12 3 2.75 5.6 6.15.9-4.45 4.35 1.05 6.15L12 17.1l-5.5 2.9 1.05-6.15L3.1 9.5l6.15-.9L12 3Z"
-            />
-          </svg>
-        {/if}
-      </button>
-
-      <button
-        type="button"
         title={isSaved ? '移出默认收藏' : '加入默认收藏'}
         aria-label={isSaved ? '移出默认收藏' : '加入默认收藏'}
         aria-pressed={isSaved}
         onclick={() => void hub.setSaved(clip, !isSaved)}
         class={[
-          'hidden size-8 items-center justify-center rounded-full border transition sm:flex sm:size-9',
+          'flex size-8 items-center justify-center rounded-full border transition sm:size-9',
           isSaved
-            ? 'border-white bg-white text-black'
-            : 'border-white/10 bg-[#191c1c] text-zinc-400 hover:border-white/25 hover:text-white',
+            ? 'border-amber-400/65 bg-amber-400/16 text-amber-400'
+            : 'border-white/10 bg-[#191c1c] text-zinc-400 hover:border-white/25 hover:text-amber-300',
         ]}
       >
-        <svg
-          class="size-4"
-          viewBox="0 0 24 24"
-          fill={isSaved ? 'currentColor' : 'none'}
-          stroke="currentColor"
-          stroke-width="1.8"
-          aria-hidden="true"
-        >
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 4.5h12a1 1 0 0 1 1 1v15l-7-4-7 4v-15a1 1 0 0 1 1-1Z" />
-        </svg>
+        <Icon icon={isSaved ? mdiStar : mdiStarOutline} size="1rem" aria-hidden />
       </button>
 
       <button
@@ -441,7 +381,12 @@
       }}
       class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/8"
     >
-      <span class={isSaved ? 'text-white' : 'text-zinc-500'}>●</span>
+      <Icon
+        icon={isSaved ? mdiStar : mdiStarOutline}
+        size="0.95rem"
+        class={isSaved ? 'text-amber-400' : 'text-zinc-400'}
+        aria-hidden
+      />
       <span>{isSaved ? '取消默认收藏' : '加入默认收藏'}</span>
     </button>
 

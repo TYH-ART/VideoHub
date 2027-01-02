@@ -54,8 +54,6 @@
     { id: 'all', label: '全部状态' },
     { id: 'unwatched', label: '未观看' },
     { id: 'saved', label: '已收藏' },
-    { id: 'liked', label: '喜欢' },
-    { id: 'super', label: '特别喜欢' },
   ];
 
   const SORT_OPTIONS: Array<{ id: CinemaSort; label: string }> = [
@@ -63,7 +61,6 @@
     { id: 'recent-watched', label: '最近观看' },
     { id: 'title-asc', label: '标题排序' },
     { id: 'duration-desc', label: '时长最长' },
-    { id: 'local-preference', label: '喜好优先' },
   ];
 
   const display = $derived(getCinemaDisplay());

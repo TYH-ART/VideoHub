@@ -42,22 +42,6 @@
             <span aria-hidden="true">图文</span>
           {/if}
         </span>
-        {#if item.inLiked}
-          <span
-            data-testid="badge-liked"
-            class="inline-flex items-center rounded-md border border-white/15 bg-white/10 px-2 py-0.5 font-medium text-white/85 backdrop-blur-sm"
-          >
-            点赞
-          </span>
-        {/if}
-        {#if item.inBookmarked}
-          <span
-            data-testid="badge-bookmarked"
-            class="inline-flex items-center rounded-md border border-white/15 bg-white/10 px-2 py-0.5 font-medium text-white/85 backdrop-blur-sm"
-          >
-            目录收藏
-          </span>
-        {/if}
         {#if info.show('author') && item.author}
           <span class="truncate font-semibold text-white drop-shadow-sm" data-testid="current-author">
             @{item.author}

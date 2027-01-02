@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Route } from '#lib/route.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { getDimensions } from '#lib/utils/asset-utils.ts';
   import { AssetMediaSize } from '@immich/sdk';
@@ -11,13 +10,11 @@
     mdiImageMultipleOutline,
     mdiPlay,
     mdiPlayCircleOutline,
-    mdiPlaylistPlay,
     mdiRefresh,
     mdiStar,
     mdiVideoOffOutline,
   } from '@mdi/js';
   import { untrack } from 'svelte';
-  import { goto } from '$app/navigation';
   import ClipCard, {
     getClipCoverUrl,
     getClipGradientStyle,
@@ -30,6 +27,7 @@
   import PlatformIcon from './PlatformIcon.svelte';
   import { artwork } from './artwork.svelte.ts';
   import { display } from './display.svelte.ts';
+  import { folders } from './folders.svelte.ts';
   import {
     normalizeHeroAuthor,
     rankHeroClips,
@@ -37,7 +35,7 @@
     recordHeroHistory,
     writeHeroHistory,
   } from './hero-ranking.ts';
-  import { getSourceLabel } from './library-helpers.ts';
+  import { collectFolderSavedIds, getSourceLabel, isClipSaved } from './library-helpers.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
 
@@ -178,6 +176,7 @@
       return [] as Clip[];
     }
     const history = untrack(() => hub.history);
+    const folderSavedIds = collectFolderSavedIds(folders.items);
     const candidates = sourceClips.map((clip) => {
       const author = resolveAuthor(clip);
       return {
@@ -187,7 +186,7 @@
         hasGoodCover: hasEffectiveCover(clip) && !isLikelyBlackCover(clip),
         unseen: !history[clip.id]?.time,
         portrait: isPortraitClip(clip),
-        preference: hub.preference(clip),
+        saved: isClipSaved(hub, clip, folderSavedIds),
         pinned: hub.pinned.includes(author),
       };
     });
@@ -663,22 +662,6 @@
               </span>
             </div>
 
-            <div class="flex items-center gap-3">
-              {#if section.id === 'douyin'}
-                <a
-                  href={Route.videohub()}
-                  onclick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    void goto(Route.videohub(), { state: { hubBack: true } });
-                  }}
-                  class="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/6 px-3 py-1 text-xs font-medium text-zinc-100 transition hover:border-white/35 hover:bg-white/14 hover:text-white"
-                >
-                  <Icon icon={mdiPlaylistPlay} size="1rem" aria-hidden />
-                  <span>连续播放</span>
-                </a>
-              {/if}
-            </div>
           </div>
 
           <div

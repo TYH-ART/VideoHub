@@ -1,5 +1,6 @@
 import { normalizeSearchString } from '#lib/utils/string-utils.ts';
 import type { AssetResponseDto } from '@immich/sdk';
+import { isClipSaved } from './library-helpers.ts';
 import type { Clip, HubModel, WatchHistoryEntry } from './model.svelte.ts';
 
 export type CinemaCategory = 'movie' | 'series';
@@ -1167,6 +1168,13 @@ export function getEntryLocalSaved(entry: CinemaEntry, hub: HubModel): boolean {
   return entry.series.orderedClips.some((clip) => getLocalSaved(hub, clip));
 }
 
+export function isEntrySaved(entry: CinemaEntry, hub: HubModel): boolean {
+  if (entry.kind === 'single') {
+    return isClipSaved(hub, entry.item.clip);
+  }
+  return entry.series.orderedClips.some((clip) => isClipSaved(hub, clip));
+}
+
 export function isEntryUnwatched(
   entry: CinemaEntry,
   history: Record<string, WatchHistoryEntry>,
@@ -1238,7 +1246,7 @@ export function filterAndSortCinemaEntries(
     if (tab !== 'all' && getEntryCategory(entry) !== tab) {
       return false;
     }
-    if (localFilter === 'saved' && !getEntryLocalSaved(entry, hub)) {
+    if (localFilter === 'saved' && !isEntrySaved(entry, hub)) {
       return false;
     }
     if (localFilter === 'liked' && getEntryLocalPreference(entry, hub) < 1) {

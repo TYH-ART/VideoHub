@@ -15,6 +15,7 @@ import {
   getResumeTimeFromHistory,
   isCinemaVideoHubAsset,
   mergeDouyinVideos,
+  normalizeVideoHubFilter,
   readVideoHistory,
   readVideoLikes,
   wrapIndex,
@@ -379,11 +380,12 @@ export class VideoHubController {
   }
 
   selectFilter(filter: VideoHubFilter): void {
-    if (this.activeFilter === filter) {
+    const normalized = normalizeVideoHubFilter(filter);
+    if (this.activeFilter === normalized) {
       return;
     }
     this.flushCurrentWatchProgress();
-    this.activeFilter = filter;
+    this.activeFilter = normalized;
     this.currentIndex = 0;
     this.resetPlaybackState();
     this.transitionVersion += 1;

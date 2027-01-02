@@ -203,8 +203,6 @@
       fallbackCaption={controller.currentItem.body || controller.currentItem.rawText}
       fallbackDate={controller.currentItem.publishedAt}
       tags={controller.currentItem.tags}
-      importLiked={controller.currentItem.inLiked}
-      importBookmarked={controller.currentItem.inBookmarked}
       openMobileDrawer={isInfoDrawerOpen}
       onCloseMobileDrawer={() => (isInfoDrawerOpen = false)}
       onAuthorClick={(author) => {

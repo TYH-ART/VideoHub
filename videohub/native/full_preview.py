@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from import_service import ImportBusyError, ImportSafetyError, ImportService
+from sources_service import SourceError, SourcesService
 from upload_service import UploadError, UploadService
 
 LISTEN_HOST = '127.0.0.1'
@@ -211,6 +212,38 @@ def parse_byte_range(range_header: str, file_size: int) -> tuple[int, int] | Non
         return None
 
 
+def _is_mount_or_volume_root(path: Path, allowed_roots: tuple[Path, ...]) -> bool:
+    if path == Path('/') or path == Path('/Volumes') or path.parent == Path('/Volumes'):
+        return True
+    try:
+        if os.path.ismount(path):
+            return True
+    except OSError:
+        pass
+    for root in allowed_roots:
+        if path == root:
+            return True
+    return False
+
+
+def _paths_overlap(path_a: Path, path_b: Path) -> bool:
+    return path_a == path_b or path_a.is_relative_to(path_b) or path_b.is_relative_to(path_a)
+
+
+def _filter_existing_allowed_roots(raw_roots: list[str]) -> list[Path]:
+    existing: list[Path] = []
+    for raw in raw_roots:
+        if not raw:
+            continue
+        candidate = Path(raw)
+        try:
+            if candidate.is_absolute() and candidate.exists() and candidate.is_dir() and not candidate.is_symlink():
+                existing.append(candidate)
+        except OSError:
+            continue
+    return existing
+
+
 def is_video_metadata_search(payload: dict[str, Any]) -> bool:
     if payload.get('type') == 'VIDEO':
         return True
@@ -232,9 +265,11 @@ class PreviewServer(ThreadingHTTPServer):
         import_service: ImportService,
         owner: str,
         upload_service: UploadService | None = None,
+        sources_service: SourcesService | None = None,
     ) -> None:
         self.import_service = import_service
         self.owner = owner
+        self.sources_service = sources_service
         if upload_service is not None:
             self.upload_service = upload_service
         else:
@@ -367,7 +402,11 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         return False
 
     def _is_catalog_asset(self, asset_id: str) -> bool:
-        return self.server.import_service.has_asset(asset_id)
+        if self.server.import_service.has_asset(asset_id):
+            return True
+        if self.server.sources_service is not None and self.server.sources_service.has_asset(asset_id):
+            return True
+        return False
 
     def _dispatch(self, method: str) -> None:
         if not self._validate_host_and_origin():
@@ -401,6 +440,16 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
             asset_id = urllib.parse.unquote(slide_match.group(1))
             filename = urllib.parse.unquote(slide_match.group(2))
             self._handle_slide(asset_id, filename, method == 'HEAD')
+            return
+
+        if req_path == '/videohub-api/sources':
+            if method == 'GET':
+                self._handle_sources_get()
+                return
+            if method == 'POST':
+                self._handle_sources_post()
+                return
+            self._send_json(405, {'message': 'Method not allowed', 'statusCode': 405})
             return
 
         if req_path == '/api/videohub/import':
@@ -439,6 +488,228 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
                     return
 
         self._proxy_upstream()
+
+    def _validate_same_origin(self) -> bool:
+        sec_fetch_site = (self.headers.get('Sec-Fetch-Site') or '').strip().lower()
+        if sec_fetch_site and sec_fetch_site not in {'same-origin', 'none'}:
+            self._send_json(403, {'message': 'Cross-origin request forbidden', 'statusCode': 403})
+            return False
+        referer = self.headers.get('Referer')
+        if referer is not None:
+            parsed_ref = urllib.parse.urlsplit(referer.strip())
+            ref_origin = f'{parsed_ref.scheme}://{parsed_ref.netloc}'.lower()
+            if ref_origin != ALLOWED_ORIGIN:
+                self._send_json(403, {'message': 'Forbidden referer origin', 'statusCode': 403})
+                return False
+        return True
+
+    def _get_primary_root_path(self) -> Path | None:
+        import_service = self.server.import_service
+        root_path = getattr(import_service, '_resolved_root', None)
+        if root_path is None:
+            root_path = getattr(import_service, '_root_path', None)
+        if root_path is None:
+            catalog = getattr(import_service, 'catalog', None)
+            root_path = getattr(catalog, '_root_path', None)
+        if root_path is None:
+            return None
+        return Path(root_path)
+
+    def _get_primary_source_info(self) -> dict[str, Any]:
+        root_path = self._get_primary_root_path()
+        online = False
+        path_str = ''
+        name = ''
+        if root_path is not None:
+            path_str = str(root_path)
+            name = root_path.name or path_str
+            try:
+                if not root_path.is_symlink() and root_path.is_dir():
+                    resolved = root_path.resolve(strict=True)
+                    with os.scandir(resolved) as it:
+                        next(it, None)
+                    path_str = str(resolved)
+                    name = resolved.name or path_str
+                    online = True
+            except OSError:
+                online = False
+        try:
+            count = len(self.server.import_service.get_assets_snapshot())
+        except Exception:
+            count = 0
+        return {
+            'name': name,
+            'path': path_str,
+            'online': online,
+            'count': count,
+        }
+
+    def _get_allowed_roots(self) -> list[str]:
+        if self.server.sources_service is None:
+            return []
+        return [str(p) for p in getattr(self.server.sources_service, '_allowed_roots', ())]
+
+    def _is_primary_target(self, target_id: Any) -> bool:
+        if not isinstance(target_id, str):
+            return False
+        cleaned = target_id.strip()
+        if not cleaned:
+            return False
+        if cleaned.lower() == 'primary':
+            return True
+        primary_root = self._get_primary_root_path()
+        if primary_root is None:
+            return False
+        if cleaned == str(primary_root):
+            return True
+        try:
+            if primary_root.exists() and cleaned == str(primary_root.resolve()):
+                return True
+        except OSError:
+            pass
+        return False
+
+    def _validate_new_source_path(self, raw_path: Any) -> tuple[int, str, str] | None:
+        if not isinstance(raw_path, str) or not raw_path.strip() or '\x00' in raw_path:
+            return None
+        candidate = Path(raw_path.strip())
+        if not candidate.is_absolute() or '..' in candidate.parts:
+            return None
+
+        allowed_roots: tuple[Path, ...] = tuple(getattr(self.server.sources_service, '_allowed_roots', ()))
+        if _is_mount_or_volume_root(candidate, allowed_roots):
+            return 400, 'MOUNT_ROOT_FORBIDDEN', 'Only specific video subdirectories can be added, not mount volumes or root directories'
+
+        resolved = candidate
+        try:
+            if not candidate.is_symlink() and candidate.exists():
+                resolved = candidate.resolve(strict=True)
+        except OSError:
+            return None
+
+        if _is_mount_or_volume_root(resolved, allowed_roots):
+            return 400, 'MOUNT_ROOT_FORBIDDEN', 'Only specific video subdirectories can be added, not mount volumes or root directories'
+
+        primary_root = self._get_primary_root_path()
+        if primary_root is not None:
+            primary_cmp = primary_root
+            try:
+                if primary_root.exists():
+                    primary_cmp = primary_root.resolve(strict=True)
+            except OSError:
+                pass
+            if _paths_overlap(resolved, primary_cmp):
+                return 409, 'SOURCE_OVERLAPS_PRIMARY', 'Source path overlaps with primary directory'
+
+        if self.server.sources_service is not None:
+            for existing in self.server.sources_service.list_sources():
+                existing_raw = existing.get('path')
+                if not isinstance(existing_raw, str) or not existing_raw:
+                    continue
+                existing_path = Path(existing_raw)
+                try:
+                    if existing_path.exists():
+                        existing_path = existing_path.resolve(strict=True)
+                except OSError:
+                    pass
+                if _paths_overlap(resolved, existing_path):
+                    return 409, 'SOURCE_OVERLAPS_EXISTING', 'Source path overlaps with an existing source'
+
+        return None
+
+    def _handle_sources_get(self) -> None:
+        if not self._validate_same_origin():
+            return
+        if not self._authenticate_owner():
+            return
+        sources = self.server.sources_service.list_sources() if self.server.sources_service is not None else []
+        self._send_json(
+            200,
+            {
+                'sources': sources,
+                'primary': self._get_primary_source_info(),
+                'allowedRoots': self._get_allowed_roots(),
+            },
+        )
+
+    def _handle_sources_post(self) -> None:
+        if not self._validate_same_origin():
+            return
+
+        if not self._authenticate_owner():
+            return
+        if self.server.sources_service is None:
+            self._send_json(503, {'message': 'Multi-disk sources service is not configured', 'statusCode': 503})
+            return
+
+        body = self._read_request_body(MAX_JSON_BODY_BYTES)
+        if body is None:
+            return
+        try:
+            payload = json.loads(body.decode('utf-8')) if body else {}
+        except Exception:
+            self._send_json(400, {'message': 'Invalid JSON payload', 'statusCode': 400})
+            return
+        if not isinstance(payload, dict):
+            self._send_json(400, {'message': 'JSON object payload is required', 'statusCode': 400})
+            return
+
+        action = payload.get('action')
+        try:
+            if action == 'add':
+                validation_error = self._validate_new_source_path(payload.get('path'))
+                if validation_error is not None:
+                    status_code, err_code, err_msg = validation_error
+                    self._send_json(status_code, {'error': err_code, 'message': err_msg, 'statusCode': status_code})
+                    return
+                source = self.server.sources_service.add_source(
+                    raw_path=payload.get('path'),
+                    name=payload.get('name'),
+                    library_id=payload.get('libraryId'),
+                )
+                self._send_json(201, {'source': source, 'sources': self.server.sources_service.list_sources()})
+                return
+            if action == 'scan':
+                source_id = payload.get('id')
+                if source_id is not None and not isinstance(source_id, str):
+                    self._send_json(400, {'message': 'id must be a string', 'statusCode': 400})
+                    return
+                if self._is_primary_target(source_id):
+                    self._send_json(
+                        403,
+                        {
+                            'error': 'PRIMARY_SOURCE_READONLY',
+                            'message': 'Primary directory cannot be scanned via sources API',
+                            'statusCode': 403,
+                        },
+                    )
+                    return
+                result = self.server.sources_service.scan_sources(source_id=source_id)
+                self._send_json(200, result)
+                return
+            if action == 'remove':
+                source_id = payload.get('id')
+                if self._is_primary_target(source_id):
+                    self._send_json(
+                        403,
+                        {
+                            'error': 'PRIMARY_SOURCE_READONLY',
+                            'message': 'Primary directory cannot be removed',
+                            'statusCode': 403,
+                        },
+                    )
+                    return
+                result = self.server.sources_service.remove_source(source_id)
+                self._send_json(200, result)
+                return
+        except SourceError as exc:
+            self._send_json(exc.status_code, {'error': exc.code, 'message': exc.message, 'statusCode': exc.status_code})
+            return
+        except Exception:
+            self._send_json(500, {'message': 'Sources operation failed', 'statusCode': 500})
+            return
+
+        self._send_json(400, {'message': 'action must be add, scan, or remove', 'statusCode': 400})
 
     def _handle_import_get(self) -> None:
         if not self._authenticate_owner():
@@ -618,6 +889,12 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
         with_deleted = bool(payload.get('withDeleted', False))
 
         assets_snapshot = self.server.import_service.get_assets_snapshot()
+        if self.server.sources_service is not None:
+            seen_ids = {item.get('id') for item in assets_snapshot}
+            for src_item in self.server.sources_service.get_assets_snapshot():
+                if src_item.get('id') not in seen_ids:
+                    assets_snapshot.append(src_item)
+                    seen_ids.add(src_item.get('id'))
 
         filtered: list[dict[str, Any]] = []
         for item in assets_snapshot:
@@ -671,7 +948,12 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            updated = self.server.import_service.favorite(asset_id, payload['isFavorite'])
+            if self.server.import_service.has_asset(asset_id):
+                updated = self.server.import_service.favorite(asset_id, payload['isFavorite'])
+            elif self.server.sources_service is not None and self.server.sources_service.has_asset(asset_id):
+                updated = self.server.sources_service.favorite(asset_id, payload['isFavorite'])
+            else:
+                raise KeyError(asset_id)
         except KeyError:
             self._send_json(404, {'message': 'Asset not found', 'statusCode': 404})
             return
@@ -709,6 +991,8 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
             return
 
         media_path = self.server.import_service.get_media_path(asset_id)
+        if media_path is None and self.server.sources_service is not None:
+            media_path = self.server.sources_service.get_media_path(asset_id)
 
         if media_path is None or not isinstance(media_path, Path) or media_path.is_symlink() or not media_path.is_file():
             self._send_json(404, {'message': 'Original asset not found', 'statusCode': 404})
@@ -811,6 +1095,8 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
             return
 
         cover = self.server.import_service.get_cover(asset_id)
+        if cover is None and self.server.sources_service is not None:
+            cover = self.server.sources_service.get_cover(asset_id)
 
         if isinstance(cover, Path):
             if cover.is_file():
@@ -961,6 +1247,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument('--root', required=True, help='Path to media root directory')
     parser.add_argument('--owner', required=True, help='Authorized Immich owner user ID')
     parser.add_argument('--state', required=True, help='Path to state persistence file')
+    parser.add_argument('--sources-state', default=None, help='Optional path to multi-disk sources state file')
+    parser.add_argument(
+        '--allowed-roots',
+        action='append',
+        default=[],
+        help='Allowed root directory for multi-disk sources (repeatable)',
+    )
     return parser.parse_args(argv)
 
 
@@ -969,7 +1262,22 @@ def main(argv: list[str] | None = None) -> int:
     root_path = Path(args.root)
     import_service = ImportService(Path(args.index), root_path, args.owner, Path(args.state))
     upload_service = UploadService(root_path)
-    server = PreviewServer((LISTEN_HOST, LISTEN_PORT), import_service, args.owner, upload_service=upload_service)
+    sources_service: SourcesService | None = None
+    if args.sources_state:
+        allowed_roots = _filter_existing_allowed_roots(args.allowed_roots)
+        try:
+            sources_service = SourcesService(Path(args.sources_state), args.owner, allowed_roots=allowed_roots)
+        except (OSError, ValueError) as exc:
+            sys.stderr.write(f'Warning: failed to initialize sources service: {exc}\n')
+            sys.stderr.flush()
+            sources_service = None
+    server = PreviewServer(
+        (LISTEN_HOST, LISTEN_PORT),
+        import_service,
+        args.owner,
+        upload_service=upload_service,
+        sources_service=sources_service,
+    )
 
     def handle_signal(_signum: int, _frame: Any) -> None:
         threading.Thread(target=server.shutdown, daemon=True).start()

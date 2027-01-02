@@ -1,10 +1,6 @@
 <script lang="ts">
   import { Icon } from '@immich/ui';
   import {
-    mdiBookmark,
-    mdiBookmarkOutline,
-    mdiHeart,
-    mdiHeartOutline,
     mdiInformationOutline,
     mdiPlay,
     mdiStar,
@@ -16,13 +12,12 @@
     getCinemaCategoryLabel,
     getCinemaDisplay,
     getEntryCategory,
-    getEntryLocalPreference,
     getEntryLocalSaved,
     getEntryTitle,
     getHistoryProgressForClip,
     getPublishedYear,
     getSeriesWatchSummary,
-    setLocalPreference,
+    isEntrySaved,
     setLocalSaved,
     type CinemaContinueItem,
     type CinemaEntry,
@@ -90,8 +85,8 @@
     return seriesSummary?.activeEpisode?.clip ?? entry.series.orderedClips[0] ?? null;
   });
 
-  const localPreference = $derived(getEntryLocalPreference(entry, hub));
   const localSaved = $derived(getEntryLocalSaved(entry, hub));
+  const anySaved = $derived(isEntrySaved(entry, hub));
 
   const subtitleText = $derived.by(() => {
     if (continueItem) {
@@ -162,24 +157,6 @@
     onOpenDetail?.(entry);
   }
 
-  async function handleToggleLike(event: MouseEvent) {
-    event.stopPropagation();
-    if (!targetClip) {
-      return;
-    }
-    const nextLevel = localPreference === 1 ? 0 : 1;
-    await setLocalPreference(hub, targetClip, nextLevel);
-  }
-
-  async function handleToggleSuper(event: MouseEvent) {
-    event.stopPropagation();
-    if (!targetClip) {
-      return;
-    }
-    const nextLevel = localPreference === 2 ? 0 : 2;
-    await setLocalPreference(hub, targetClip, nextLevel);
-  }
-
   async function handleToggleSaved(event: MouseEvent) {
     event.stopPropagation();
     if (!targetClip) {
@@ -233,28 +210,12 @@
     {/if}
 
     <div class="absolute top-2 right-2 z-10 flex items-center gap-1">
-      {#if localPreference === 2}
-        <span
-          title="特别喜欢"
-          class="flex size-6 items-center justify-center rounded-full bg-white text-zinc-950 shadow-sm"
-        >
-          <Icon icon={mdiStar} size="0.85rem" aria-hidden />
-        </span>
-      {:else if localPreference === 1}
-        <span
-          title="喜欢"
-          class="flex size-6 items-center justify-center rounded-full bg-white text-zinc-950 shadow-sm"
-        >
-          <Icon icon={mdiHeart} size="0.82rem" aria-hidden />
-        </span>
-      {/if}
-
-      {#if localSaved}
+      {#if anySaved}
         <span
           title="已收藏"
           class="flex size-6 items-center justify-center rounded-full bg-white text-zinc-950 shadow-sm"
         >
-          <Icon icon={mdiBookmark} size="0.82rem" aria-hidden />
+          <Icon icon={mdiStar} size="0.85rem" aria-hidden />
         </span>
       {/if}
     </div>
@@ -263,36 +224,6 @@
       class="absolute right-2 bottom-2.5 left-2 z-10 flex items-center justify-between gap-1 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover/cinema:opacity-100 sm:focus-within:opacity-100"
     >
       <div class="flex items-center gap-1">
-        <button
-          type="button"
-          onclick={handleToggleLike}
-          aria-label={localPreference === 1 ? `取消喜欢 ${title}` : `喜欢 ${title}`}
-          aria-pressed={localPreference === 1}
-          class={[
-            'flex size-7 items-center justify-center rounded-full border backdrop-blur-md transition',
-            localPreference === 1
-              ? 'border-white bg-white text-zinc-950'
-              : 'border-white/15 bg-black/70 text-zinc-200 hover:border-white/40 hover:text-white',
-          ]}
-        >
-          <Icon icon={localPreference === 1 ? mdiHeart : mdiHeartOutline} size="0.9rem" aria-hidden />
-        </button>
-
-        <button
-          type="button"
-          onclick={handleToggleSuper}
-          aria-label={localPreference === 2 ? `取消特别喜欢 ${title}` : `特别喜欢 ${title}`}
-          aria-pressed={localPreference === 2}
-          class={[
-            'flex size-7 items-center justify-center rounded-full border backdrop-blur-md transition',
-            localPreference === 2
-              ? 'border-white bg-white text-zinc-950'
-              : 'border-white/15 bg-black/70 text-zinc-200 hover:border-white/40 hover:text-white',
-          ]}
-        >
-          <Icon icon={localPreference === 2 ? mdiStar : mdiStarOutline} size="0.9rem" aria-hidden />
-        </button>
-
         <button
           type="button"
           onclick={handleToggleSaved}
@@ -305,7 +236,7 @@
               : 'border-white/15 bg-black/70 text-zinc-200 hover:border-white/40 hover:text-white',
           ]}
         >
-          <Icon icon={localSaved ? mdiBookmark : mdiBookmarkOutline} size="0.9rem" aria-hidden />
+          <Icon icon={localSaved ? mdiStar : mdiStarOutline} size="0.9rem" aria-hidden />
         </button>
       </div>
 

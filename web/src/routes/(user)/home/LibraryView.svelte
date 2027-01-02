@@ -1,42 +1,39 @@
 <script lang="ts">
-  import { Route } from '#lib/route.ts';
   import { Icon } from '@immich/ui';
   import {
     mdiAlertCircleOutline,
-    mdiBookmark,
-    mdiBookmarkOutline,
     mdiCheck,
     mdiChevronDown,
-    mdiHeart,
-    mdiHeartOutline,
-    mdiPlaylistPlay,
     mdiRefresh,
+    mdiStar,
+    mdiStarOutline,
     mdiVideoOffOutline,
   } from '@mdi/js';
   import { SvelteSet } from 'svelte/reactivity';
-  import { goto } from '$app/navigation';
   import ClipCard from './ClipCard.svelte';
   import LibraryAuthorPanel from './LibraryAuthorPanel.svelte';
   import LibraryHistoryPanel from './LibraryHistoryPanel.svelte';
   import LibraryListRow from './LibraryListRow.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
   import { display } from './display.svelte.ts';
+  import { folders } from './folders.svelte.ts';
   import {
     SORT_OPTIONS,
+    collectFolderSavedIds,
     getResponsiveGridVars,
     getSourceLabel,
+    isClipSaved as isClipAnySaved,
     matchesClipQuery,
     sortClips,
-    type PlatformRecordFilter,
-    type PreferenceFilter,
     type SortOption,
     type SourceFilter,
     type ViewMode,
   } from './library-helpers.ts';
-  import type { HubModel } from './model.svelte.ts';
+  import type { Clip, HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
 
-  type FilterDropdownKind = 'source' | 'platform' | 'preference' | 'sort';
+  type FilterDropdownKind = 'source' | 'sort';
+  type SavedFilter = 'all' | 'saved';
 
   interface Props {
     hub: HubModel;
@@ -44,14 +41,12 @@
 
   let { hub }: Props = $props();
 
-  let preferenceFilter = $state<PreferenceFilter>('all');
-  let platformFilter = $state<PlatformRecordFilter>('all');
+  let savedFilter = $state<SavedFilter>('all');
   let sortBy = $state<SortOption>('newest');
   let viewMode = $state<ViewMode>('grid');
   let openDropdown = $state<FilterDropdownKind | null>(null);
   let dropdownPosition = $state<{ left: number; top: number }>({ left: 12, top: 64 });
   let isBatchMode = $state(false);
-  let isApplyingBatch = $state(false);
   let visibleCount = $state(Math.max(24, display.batch || 72));
   let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
   const selectedIds = new SvelteSet<string>();
@@ -59,6 +54,12 @@
   const batchSize = $derived(Math.max(24, display.batch || 72));
   const gridVars = $derived(getResponsiveGridVars((base) => display.columns(base), display.density));
   const hasOtherClips = $derived(hub.clips.some((clip) => !organizer.hidden(clip.id) && clip.source === 'other'));
+
+  const folderSavedIds = $derived(collectFolderSavedIds(folders.items));
+
+  function isClipSaved(clip: Clip): boolean {
+    return isClipAnySaved(hub, clip, folderSavedIds);
+  }
 
   const sourceOptions = $derived.by(() => {
     const base: Array<{ id: SourceFilter; label: string }> = [
@@ -81,8 +82,6 @@
   const isPlatformHome = $derived(hub.view === 'home' && hub.source !== 'all');
   const activePlatformLabel = $derived(getSourceLabel(hub.source));
   const isPortraitPlatform = $derived(isPlatformHome && (hub.source === 'douyin' || hub.source === 'instagram'));
-  const showPlatformFilter = $derived(activeSource === 'bilibili' || activeSource === 'douyin');
-  const usePlatformFilter = $derived(isPlatformHome || showPlatformFilter);
 
   const activeGridVars = $derived.by(() => {
     if (!isPortraitPlatform) {
@@ -96,12 +95,6 @@
   });
 
   $effect(() => {
-    if (!usePlatformFilter && platformFilter !== 'all') {
-      platformFilter = 'all';
-    }
-    if ((!showPlatformFilter || isPlatformHome) && openDropdown === 'platform') {
-      openDropdown = null;
-    }
     if (isPlatformHome && openDropdown === 'source') {
       openDropdown = null;
     }
@@ -110,80 +103,36 @@
   $effect(() => {
     void hub.source;
     if (isPlatformHome) {
-      platformFilter = 'all';
+      savedFilter = 'all';
     }
   });
 
-  const platformBaseClips = $derived.by(() => {
-    if (!isPlatformHome) {
-      return [];
-    }
+  const baseClips = $derived.by(() => {
     return hub.clips.filter((clip) => {
       if (organizer.hidden(clip.id)) {
         return false;
       }
-      if (clip.source !== hub.source) {
-        return false;
-      }
-      if (preferenceFilter !== 'all' && String(hub.preference(clip)) !== preferenceFilter) {
+      if (isPlatformHome) {
+        if (clip.source !== hub.source) {
+          return false;
+        }
+      } else if (activeSource !== 'all' && clip.source !== activeSource) {
         return false;
       }
       return matchesClipQuery(clip, hub.query, organizer.author(clip.id));
     });
   });
 
-  const platformAllCount = $derived(platformBaseClips.length);
-  const platformLikedCount = $derived(platformBaseClips.filter((clip) => hub.platformLiked(clip)).length);
-  const platformSavedCount = $derived(platformBaseClips.filter((clip) => hub.platformSaved(clip)).length);
+  const allCount = $derived(baseClips.length);
+  const savedCount = $derived(baseClips.filter((clip) => isClipSaved(clip)).length);
 
   const filteredClips = $derived.by(() => {
-    const matched = isPlatformHome
-      ? platformBaseClips.filter((clip) => {
-          if (platformFilter === 'liked') {
-            return hub.platformLiked(clip);
-          }
-          if (platformFilter === 'saved') {
-            return hub.platformSaved(clip);
-          }
-          return true;
-        })
-      : hub.clips.filter((clip) => {
-          if (organizer.hidden(clip.id)) {
-            return false;
-          }
-          if (activeSource !== 'all' && clip.source !== activeSource) {
-            return false;
-          }
-          if (showPlatformFilter) {
-            if (platformFilter === 'liked' && !hub.platformLiked(clip)) {
-              return false;
-            }
-            if (platformFilter === 'saved' && !hub.platformSaved(clip)) {
-              return false;
-            }
-          }
-          if (preferenceFilter !== 'all' && String(hub.preference(clip)) !== preferenceFilter) {
-            return false;
-          }
-          return matchesClipQuery(clip, hub.query, organizer.author(clip.id));
-        });
+    const matched = savedFilter === 'saved' ? baseClips.filter((clip) => isClipSaved(clip)) : baseClips;
     return sortClips(matched, sortBy);
   });
 
   const currentSortLabel = $derived(SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最新入库');
   const currentSourceTitle = $derived(activeSource === 'all' ? '来源筛选' : getSourceLabel(activeSource));
-  const currentPlatformLabel = $derived(
-    platformFilter === 'liked' ? '平台点赞' : platformFilter === 'saved' ? '平台收藏' : '平台记录',
-  );
-  const currentPreferenceLabel = $derived(
-    preferenceFilter === '1'
-      ? '喜欢'
-      : preferenceFilter === '2'
-        ? '特别喜欢'
-        : preferenceFilter === '0'
-          ? '未标记'
-          : '喜好',
-  );
 
   const visibleClips = $derived(filteredClips.slice(0, visibleCount));
   const hasMore = $derived(visibleCount < filteredClips.length);
@@ -192,18 +141,14 @@
   const selectedCount = $derived(selectedClips.length);
   const allFilteredSelected = $derived(filteredClips.length > 0 && selectedCount === filteredClips.length);
   const hasActiveFilters = $derived(
-    (!isPlatformHome && activeSource !== 'all') ||
-      (usePlatformFilter && platformFilter !== 'all') ||
-      preferenceFilter !== 'all' ||
-      Boolean(hub.query.trim()),
+    (!isPlatformHome && activeSource !== 'all') || savedFilter !== 'all' || Boolean(hub.query.trim()),
   );
 
   $effect(() => {
     void isPlatformHome;
     void hub.source;
     void activeSource;
-    void platformFilter;
-    void preferenceFilter;
+    void savedFilter;
     void hub.query;
     void sortBy;
     void viewMode;
@@ -287,21 +232,6 @@
     }
   }
 
-  async function applyBatchPreference(level: number) {
-    if (isApplyingBatch || selectedClips.length === 0) {
-      return;
-    }
-    isApplyingBatch = true;
-    try {
-      for (const clip of selectedClips) {
-        await Promise.resolve(hub.setPreference(clip, level));
-      }
-      selectedIds.clear();
-    } finally {
-      isApplyingBatch = false;
-    }
-  }
-
   function openOrganizerBatch(action: 'author' | 'remove' | 'album') {
     if (selectedClips.length === 0) {
       return;
@@ -310,8 +240,7 @@
   }
 
   function resetAllFilters() {
-    preferenceFilter = 'all';
-    platformFilter = 'all';
+    savedFilter = 'all';
     hub.query = '';
     if (!isPlatformHome && activeSource !== 'all') {
       void hub.navigate('library', 'all');
@@ -348,117 +277,7 @@
         isPlatformHome ? 'flex-wrap' : 'scrollbar-hidden flex-nowrap overflow-x-auto',
       ]}
     >
-      {#if isPlatformHome}
-        <div
-          role="tablist"
-          aria-label={`${activePlatformLabel}分类筛选`}
-          class="flex flex-wrap items-center gap-1.5 sm:gap-2"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={platformFilter === 'all'}
-            onclick={() => {
-              platformFilter = 'all';
-            }}
-            class={[
-              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-              platformFilter === 'all'
-                ? 'border-white bg-white font-semibold text-black'
-                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
-            ]}
-          >
-            <span>全部</span>
-            <span
-              class={[
-                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-                platformFilter === 'all' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
-              ]}
-            >
-              {platformAllCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={platformFilter === 'liked'}
-            title="包含平台导入点赞与本地点赞标记"
-            onclick={() => {
-              platformFilter = 'liked';
-            }}
-            class={[
-              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-              platformFilter === 'liked'
-                ? 'border-white bg-white font-semibold text-black'
-                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
-            ]}
-          >
-            <Icon
-              icon={platformFilter === 'liked' ? mdiHeart : mdiHeartOutline}
-              size="0.95rem"
-              class={platformFilter === 'liked' ? 'text-black' : 'text-zinc-300'}
-              aria-hidden
-            />
-            <span>点赞</span>
-            <span
-              class={[
-                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-                platformFilter === 'liked' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
-              ]}
-            >
-              {platformLikedCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={platformFilter === 'saved'}
-            title="包含平台导入收藏与本地默认收藏"
-            onclick={() => {
-              platformFilter = 'saved';
-            }}
-            class={[
-              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-              platformFilter === 'saved'
-                ? 'border-white bg-white font-semibold text-black'
-                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
-            ]}
-          >
-            <Icon
-              icon={platformFilter === 'saved' ? mdiBookmark : mdiBookmarkOutline}
-              size="0.95rem"
-              class={platformFilter === 'saved' ? 'text-black' : 'text-zinc-300'}
-              aria-hidden
-            />
-            <span>收藏</span>
-            <span
-              class={[
-                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-                platformFilter === 'saved' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
-              ]}
-            >
-              {platformSavedCount}
-            </span>
-          </button>
-        </div>
-
-        {#if hub.source === 'douyin' && filteredClips.length > 0}
-          <a
-            href={Route.videohub()}
-            onclick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              void goto(Route.videohub(), { state: { hubBack: true } });
-            }}
-            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[#141717] px-2.5 py-1 text-xs font-medium whitespace-nowrap text-zinc-200 transition hover:border-white/25 hover:text-white sm:px-3.5 sm:py-1.5 sm:text-sm"
-          >
-            <Icon icon={mdiPlaylistPlay} size="1rem" aria-hidden />
-            <span>连续播放</span>
-          </a>
-        {/if}
-      {:else}
+      {#if !isPlatformHome}
         <button
           type="button"
           title={currentSourceTitle}
@@ -480,48 +299,70 @@
           {/if}
           <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
         </button>
-
-        {#if showPlatformFilter}
-          <button
-            type="button"
-            aria-expanded={openDropdown === 'platform'}
-            aria-haspopup="listbox"
-            onclick={(event) => toggleDropdownMenu('platform', event)}
-            class={[
-              'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-              platformFilter !== 'all'
-                ? 'border-white bg-white font-semibold text-black'
-                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
-            ]}
-          >
-            <span>{currentPlatformLabel}</span>
-            <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
-          </button>
-        {/if}
       {/if}
 
-      <button
-        type="button"
-        aria-expanded={openDropdown === 'preference'}
-        aria-haspopup="listbox"
-        onclick={(event) => toggleDropdownMenu('preference', event)}
-        class={[
-          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-          preferenceFilter !== 'all'
-            ? 'border-white bg-white font-semibold text-black'
-            : 'border-white/10 bg-[#141717] text-zinc-200 hover:border-white/25 hover:text-white',
-        ]}
+      <div
+        role="tablist"
+        aria-label={isPlatformHome ? `${activePlatformLabel}分类筛选` : '收藏筛选'}
+        class="flex shrink-0 items-center gap-1.5 sm:gap-2"
       >
-        {#if preferenceFilter === '1'}
-          <Icon icon={mdiHeart} size="0.85rem" class="text-rose-500" aria-hidden />
-        {:else if preferenceFilter === '2'}
-          <svg class="size-3.5 text-amber-500" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
-          </svg>
-        {/if}
-        <span>{currentPreferenceLabel}</span>
-        <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
-      </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={savedFilter === 'all'}
+          onclick={() => {
+            savedFilter = 'all';
+          }}
+          class={[
+            'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+            savedFilter === 'all'
+              ? 'border-white bg-white font-semibold text-black'
+              : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+          ]}
+        >
+          <span>全部</span>
+          <span
+            class={[
+              'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+              savedFilter === 'all' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+            ]}
+          >
+            {allCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={savedFilter === 'saved'}
+          title="包含平台导入收藏、默认收藏与收藏夹成员"
+          onclick={() => {
+            savedFilter = 'saved';
+          }}
+          class={[
+            'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+            savedFilter === 'saved'
+              ? 'border-white bg-white font-semibold text-black'
+              : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+          ]}
+        >
+          <Icon
+            icon={savedFilter === 'saved' ? mdiStar : mdiStarOutline}
+            size="0.95rem"
+            class={savedFilter === 'saved' ? 'text-black' : 'text-amber-400'}
+            aria-hidden
+          />
+          <span>收藏</span>
+          <span
+            class={[
+              'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+              savedFilter === 'saved' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+            ]}
+          >
+            {savedCount}
+          </span>
+        </button>
+      </div>
 
       <div class={['ml-auto flex items-center gap-1.5 sm:gap-2', isPlatformHome ? 'flex-wrap' : 'shrink-0']}>
         <button
@@ -621,7 +462,7 @@
           </span>
           <button
             type="button"
-            disabled={filteredClips.length === 0 || isApplyingBatch}
+            disabled={filteredClips.length === 0}
             onclick={toggleSelectAllFiltered}
             class="rounded-full border border-white/12 bg-white/8 px-3 py-1 text-xs font-medium text-zinc-200 transition hover:bg-white/15 disabled:opacity-40"
           >
@@ -632,7 +473,7 @@
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            disabled={selectedCount === 0 || isApplyingBatch}
+            disabled={selectedCount === 0}
             onclick={() => openOrganizerBatch('author')}
             class="rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -641,7 +482,7 @@
 
           <button
             type="button"
-            disabled={selectedCount === 0 || isApplyingBatch}
+            disabled={selectedCount === 0}
             onclick={() => openOrganizerBatch('album')}
             class="rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -650,42 +491,11 @@
 
           <button
             type="button"
-            disabled={selectedCount === 0 || isApplyingBatch}
+            disabled={selectedCount === 0}
             onclick={() => openOrganizerBatch('remove')}
             class="rounded-full border border-rose-500/45 bg-rose-500/14 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/24 disabled:cursor-not-allowed disabled:opacity-40"
           >
             移除
-          </button>
-
-          <button
-            type="button"
-            disabled={selectedCount === 0 || isApplyingBatch}
-            onclick={() => void applyBatchPreference(1)}
-            class="inline-flex items-center gap-1 rounded-full border border-rose-500/45 bg-rose-500/14 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/24 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Icon icon={mdiHeart} size="0.85rem" class="text-rose-400" aria-hidden />
-            <span>喜欢</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={selectedCount === 0 || isApplyingBatch}
-            onclick={() => void applyBatchPreference(2)}
-            class="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-400/14 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-400/24 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <svg class="size-3.5 text-amber-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
-            </svg>
-            <span>特别喜欢</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={selectedCount === 0 || isApplyingBatch}
-            onclick={() => void applyBatchPreference(0)}
-            class="rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/16 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            取消标记
           </button>
         </div>
       </div>
@@ -725,7 +535,7 @@
           <Icon icon={mdiAlertCircleOutline} size="1.5rem" aria-hidden />
         </div>
         <div class="space-y-1">
-          <h2 class="text-base font-semibold text-white">视频库加载失败</h2>
+          <h2 class="text-base font-semibold text-white">视频加载失败</h2>
           <p class="text-sm text-zinc-400">{hub.error}</p>
         </div>
         <button
@@ -749,7 +559,7 @@
         <div class="space-y-1">
           <h2 class="text-base font-semibold text-white">暂无符合条件的视频</h2>
           <p class="text-sm text-zinc-400">
-            {hasActiveFilters ? '尝试切换筛选条件或清除搜索词。' : '当前视频库中还没有可展示的视频。'}
+            {hasActiveFilters ? '尝试切换筛选条件或清除搜索词。' : '当前还没有可展示的视频。'}
           </p>
         </div>
         {#if hasActiveFilters}
@@ -863,50 +673,6 @@
             <span>{option.label}</span>
           </span>
           {#if activeSource === option.id}
-            <Icon icon={mdiCheck} size="0.85rem" class="text-black" aria-hidden />
-          {/if}
-        </button>
-      {/each}
-    {:else if openDropdown === 'platform'}
-      {#each [{ id: 'all', label: '全部记录' }, { id: 'liked', label: '平台点赞' }, { id: 'saved', label: '平台收藏' }] as option (option.id)}
-        <button
-          type="button"
-          role="option"
-          aria-selected={platformFilter === option.id}
-          onclick={(event) => {
-            event.stopPropagation();
-            platformFilter = option.id as PlatformRecordFilter;
-            openDropdown = null;
-          }}
-          class={[
-            'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
-            platformFilter === option.id ? 'bg-white text-black font-semibold' : 'text-zinc-200 hover:bg-white/8',
-          ]}
-        >
-          <span>{option.label}</span>
-          {#if platformFilter === option.id}
-            <Icon icon={mdiCheck} size="0.85rem" class="text-black" aria-hidden />
-          {/if}
-        </button>
-      {/each}
-    {:else if openDropdown === 'preference'}
-      {#each [{ id: 'all', label: '全部喜好' }, { id: '1', label: '喜欢' }, { id: '2', label: '特别喜欢' }, { id: '0', label: '未标记' }] as option (option.id)}
-        <button
-          type="button"
-          role="option"
-          aria-selected={preferenceFilter === option.id}
-          onclick={(event) => {
-            event.stopPropagation();
-            preferenceFilter = option.id as PreferenceFilter;
-            openDropdown = null;
-          }}
-          class={[
-            'flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition',
-            preferenceFilter === option.id ? 'bg-white text-black font-semibold' : 'text-zinc-200 hover:bg-white/8',
-          ]}
-        >
-          <span>{option.label}</span>
-          {#if preferenceFilter === option.id}
             <Icon icon={mdiCheck} size="0.85rem" class="text-black" aria-hidden />
           {/if}
         </button>

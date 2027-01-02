@@ -42,8 +42,8 @@
       use:navHop
       onclick={() => hub.navigate('home', tab.id)}
       class={[
-        'group relative inline-flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-9 lg:h-11 lg:w-11',
-        selected ? 'bg-white/10 font-semibold' : 'font-medium hover:bg-white/[0.07] active:bg-white/12',
+        'group relative inline-flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white no-underline transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-9 lg:h-11 lg:w-11',
+        selected ? 'font-semibold' : 'font-medium',
       ]}
     >
       <span data-nav-hop class="inline-flex items-center justify-center">

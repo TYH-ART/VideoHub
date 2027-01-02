@@ -120,8 +120,8 @@ test('paginates searchMetadata, deduplicates douyin videos, parses description, 
   await expect.element(page.getByTestId('current-author')).toHaveTextContent('@作者甲');
   await expect.element(page.getByTestId('current-title')).toHaveTextContent('第一条视频');
   await expect.element(page.getByTestId('current-description')).toHaveTextContent('傍晚微风');
-  await expect.element(page.getByTestId('badge-liked')).toBeVisible();
-  await expect.element(page.getByTestId('badge-bookmarked')).toBeVisible();
+  await expect.element(page.getByTestId('badge-liked')).not.toBeInTheDocument();
+  await expect.element(page.getByTestId('badge-bookmarked')).not.toBeInTheDocument();
   await expect.element(page.getByTestId('video-counter')).toHaveTextContent('1 / 2');
 
   const activeVideo = page.getByTestId('active-video').element() as HTMLVideoElement;
@@ -164,7 +164,7 @@ test('supports cursor pagination when nextCursor is returned', async ({ api, ren
   await expect.element(page.getByTestId('video-counter')).toHaveTextContent('1 / 2');
 });
 
-test('filters by liked, bookmarked, favorites, search query, and syncs favorites with updateAsset', async ({
+test('filters by all, favorites, search query, and syncs favorites with updateAsset', async ({
   data,
   api,
   render,
@@ -196,12 +196,13 @@ test('filters by liked, bookmarked, favorites, search query, and syncs favorites
   await settle();
 
   await expect.element(page.getByTestId('current-author')).toHaveTextContent('@创作者A');
-  await expect.element(page.getByTestId('like-button')).toHaveAttribute('aria-pressed', 'false');
+  await expect.element(page.getByTestId('like-button')).not.toBeInTheDocument();
   await expect.element(page.getByTestId('favorite-button')).toHaveAttribute('aria-pressed', 'false');
-
-  await page.getByTestId('like-button').click();
-  await expect.element(page.getByTestId('like-button')).toHaveAttribute('aria-pressed', 'true');
-  expect(JSON.parse(localStorage.getItem(`videohub:likes:${adminUserId}`) ?? '[]')).toEqual(['liked-only']);
+  await expect.element(page.getByRole('tab', { name: '全部' })).toBeVisible();
+  await expect.element(page.getByRole('tab', { name: '收藏' })).toBeVisible();
+  expect(document.querySelectorAll('[data-filter-tab]')).toHaveLength(2);
+  expect(document.querySelector('[data-filter-tab="liked"]')).toBeNull();
+  expect(document.querySelector('[data-filter-tab="bookmarked"]')).toBeNull();
 
   await page.getByTestId('favorite-button').click();
   await settle();
@@ -212,21 +213,12 @@ test('filters by liked, bookmarked, favorites, search query, and syncs favorites
   });
   await expect.element(page.getByTestId('favorite-button')).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('tab', { name: /收藏目录/ }).click();
-  await expect.element(page.getByTestId('current-author')).toHaveTextContent('@创作者B');
-  await expect.element(page.getByTestId('like-button')).toHaveAttribute('aria-pressed', 'false');
-  await expect.element(page.getByTestId('favorite-button')).toHaveAttribute('aria-pressed', 'false');
-
-  await page.getByTestId('like-button').click();
-  await expect.element(page.getByTestId('like-button')).toHaveAttribute('aria-pressed', 'true');
-
-  await page.getByRole('tab', { name: /点赞/ }).click();
-  await expect.element(page.getByTestId('video-counter')).toHaveTextContent('1 / 2');
-
-  await page.getByRole('tab', { name: /收藏夹/ }).click();
+  await page.getByRole('tab', { name: '收藏' }).click();
   await expect.element(page.getByTestId('current-author')).toHaveTextContent('@创作者A');
+  await expect.element(page.getByTestId('video-counter')).toHaveTextContent('1 / 1');
 
-  await page.getByRole('tab', { name: /全部/ }).click();
+  await page.getByRole('tab', { name: '全部' }).click();
+  await expect.element(page.getByTestId('video-counter')).toHaveTextContent('1 / 2');
   await page.getByTestId('search-toggle').click();
   await userEvent.fill(page.getByTestId('search-input'), '音乐');
   await expect.element(page.getByTestId('search-result-count')).toHaveTextContent('1 条');

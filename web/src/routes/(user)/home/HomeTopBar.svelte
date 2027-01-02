@@ -21,27 +21,9 @@
   const canSearch = $derived(hub.view !== 'settings');
   const hasActiveQuery = $derived(hub.query.trim().length > 0);
   const isAllHome = $derived(hub.view === 'home' && hub.source === 'all');
-  const hasAuthorSidebar = $derived(hub.hasAuthorPanel || isAllHome);
   const markLabel = $derived(
-    isAllHome ? '切换作者侧栏（双击刷新首页）' : hub.hasAuthorPanel ? '切换作者侧栏' : '返回上一级',
+    isAllHome ? '双击刷新推荐' : hub.hasAuthorPanel ? '切换作者侧栏' : '返回上一级',
   );
-  let markTimer: ReturnType<typeof setTimeout> | undefined;
-  let markRestoreAuthorsOpen: boolean | undefined;
-
-  function clearMarkState() {
-    if (markTimer !== undefined) {
-      clearTimeout(markTimer);
-      markTimer = undefined;
-    }
-    markRestoreAuthorsOpen = undefined;
-  }
-
-  $effect(() => {
-    void hub.view;
-    void hub.source;
-    clearMarkState();
-    return clearMarkState;
-  });
 
   $effect(() => {
     const currentView = hub.view;
@@ -108,38 +90,15 @@
     isAccountMenuOpen = false;
     isMobileSearchOpen = false;
     if (hub.hasAuthorPanel) {
-      clearMarkState();
       hub.authorsOpen = !hub.authorsOpen;
       return;
     }
     if (isAllHome) {
-      if (event.detail === 0) {
-        clearMarkState();
-        hub.authorsOpen = !hub.authorsOpen;
-        return;
-      }
-      if (markTimer !== undefined) {
-        clearMarkState();
+      if (event.detail === 2) {
         hub.homeRevision += 1;
-        return;
       }
-      if (event.detail === 2 && markRestoreAuthorsOpen !== undefined) {
-        hub.authorsOpen = markRestoreAuthorsOpen;
-        clearMarkState();
-        hub.homeRevision += 1;
-        return;
-      }
-      clearMarkState();
-      markTimer = setTimeout(() => {
-        markTimer = undefined;
-        if (hub.view === 'home' && hub.source === 'all') {
-          markRestoreAuthorsOpen = hub.authorsOpen;
-          hub.authorsOpen = !hub.authorsOpen;
-        }
-      }, 260);
       return;
     }
-    clearMarkState();
     hub.back();
   }
 
@@ -155,7 +114,7 @@
   <div
     class="flex h-14 w-full items-center justify-between gap-2 pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:h-16 sm:gap-2 sm:pr-5 lg:gap-4 xl:gap-6"
   >
-    <HubMark label={markLabel} expanded={hasAuthorSidebar ? hub.authorsOpen : undefined} action={markClick} />
+    <HubMark label={markLabel} expanded={hub.hasAuthorPanel ? hub.authorsOpen : undefined} action={markClick} />
     <HubNav {hub} section="left" />
     <div
       class={[
@@ -275,7 +234,7 @@
               hub.navigate('import');
             }}
             aria-current={hub.view === 'import' ? 'page' : undefined}
-            class="upload-link flex size-10 items-center justify-center text-sky-300 transition-colors hover:text-sky-200"
+            class="upload-link flex size-10 items-center justify-center rounded-lg text-sky-300 no-underline transition-colors hover:text-sky-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           >
             <Icon icon={mdiCloudUploadOutline} size="1.58rem" aria-hidden />
           </a>

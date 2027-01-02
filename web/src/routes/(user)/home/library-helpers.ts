@@ -391,17 +391,13 @@ export function collectFolderSavedIds(
 }
 
 export function isClipSaved(
-  hub: Partial<Pick<HubModel, 'saved' | 'platformSaved'>>,
+  hub: Partial<Pick<HubModel, 'saved'>>,
   clip: Clip,
   folderSavedIds?: ReadonlySet<string>,
 ): boolean {
-  const platformOrDefault =
-    typeof hub.platformSaved === 'function'
-      ? hub.platformSaved(clip)
-      : typeof hub.saved === 'function'
-        ? hub.saved(clip)
-        : Boolean(clip.asset?.isFavorite);
-  if (platformOrDefault) {
+  const defaultSaved =
+    typeof hub.saved === 'function' ? hub.saved(clip) : Boolean(clip.asset?.isFavorite);
+  if (defaultSaved) {
     return true;
   }
   if (folderSavedIds) {

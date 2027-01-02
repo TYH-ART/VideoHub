@@ -10,7 +10,7 @@ export const DOUYIN_FILENAME_PATTERN = /^(\d{19})\.mp4$/i;
 export const DOUYIN_SLIDESHOW_FILENAME_PATTERN = /^(\d+)\.mp4$/i;
 
 export type VideoHubFilter = 'all' | 'liked' | 'bookmarked' | 'favorites';
-export type ActiveVideoHubFilter = 'all' | 'favorites';
+export type ActiveVideoHubFilter = 'all' | 'liked' | 'bookmarked';
 
 export interface FilterOption {
   id: ActiveVideoHubFilter;
@@ -19,16 +19,18 @@ export interface FilterOption {
 
 export const FILTER_OPTIONS: FilterOption[] = [
   { id: 'all', label: '全部' },
-  { id: 'favorites', label: '收藏' },
+  { id: 'liked', label: '点赞' },
+  { id: 'bookmarked', label: '收藏' },
 ];
 
 const FILTER_LABELS: Record<ActiveVideoHubFilter, string> = {
   all: '全部',
-  favorites: '收藏',
+  liked: '点赞',
+  bookmarked: '收藏',
 };
 
 export function normalizeVideoHubFilter(filter: VideoHubFilter): ActiveVideoHubFilter {
-  return filter === 'favorites' ? 'favorites' : 'all';
+  return filter === 'liked' || filter === 'bookmarked' ? filter : 'all';
 }
 
 export type VideoLoadStatus = 'loading' | 'ready' | 'error';
@@ -381,7 +383,10 @@ export function filterVideoHubItems(
   const terms = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
 
   return items.filter((item) => {
-    if (activeFilter === 'favorites' && !item.isFavorite) {
+    if (activeFilter === 'liked' && !item.inLiked) {
+      return false;
+    }
+    if (activeFilter === 'bookmarked' && !item.inBookmarked) {
       return false;
     }
     if (terms.length === 0) {

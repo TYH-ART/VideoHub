@@ -807,11 +807,11 @@ export class HubModel {
   }
 
   platformLiked(clip: Clip): boolean {
-    return this.#hasImportedLike(clip) || this.preference(clip) > 0;
+    return this.#hasImportedLike(clip);
   }
 
   platformSaved(clip: Clip): boolean {
-    return this.#hasImportedBookmark(clip) || this.saved(clip);
+    return this.#hasImportedBookmark(clip);
   }
 
   clearHistory(): void {

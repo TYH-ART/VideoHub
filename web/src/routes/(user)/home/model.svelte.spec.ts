@@ -487,7 +487,7 @@ describe('HubModel', () => {
     hub2.destroy();
   });
 
-  test('computes platformLiked and platformSaved from videohub import flags and local state without leaking import flags', async ({
+  test('computes platformLiked and platformSaved strictly from videohub import flags without mixing local state', async ({
     api,
     data,
     router,
@@ -534,13 +534,26 @@ describe('HubModel', () => {
       kind: 'bilibili',
     };
 
+    const importedBothAsset = makeVideoAsset({
+      id: 'vh-both-1',
+      isFavorite: false,
+      originalPath: '/videohub/douyin/7321098765432109502.mp4',
+      exifInfo: { description: '' },
+    }) as ReturnType<typeof makeVideoAsset> & { videohub?: AssetVideoHubMetadata };
+    importedBothAsset.videohub = {
+      liked: true,
+      bookmarked: true,
+      path: '/videohub/douyin/7321098765432109502.mp4',
+      kind: 'douyin',
+    };
+
     const plainAsset = makeVideoAsset({
       id: 'vh-plain-1',
       isFavorite: false,
       originalPath: '/videohub/youtube/plain.mp4',
     });
 
-    data.addAssets([importedLikedAsset, importedBookmarkedAsset, plainAsset]);
+    data.addAssets([importedLikedAsset, importedBookmarkedAsset, importedBothAsset, plainAsset]);
 
     await router.goto('/home');
     await authManager.load();
@@ -550,6 +563,7 @@ describe('HubModel', () => {
 
     const likedClip = hub.clips.find((entry) => entry.id === 'vh-liked-1')!;
     const bookmarkedClip = hub.clips.find((entry) => entry.id === 'vh-bookmarked-1')!;
+    const bothClip = hub.clips.find((entry) => entry.id === 'vh-both-1')!;
     const plainClip = hub.clips.find((entry) => entry.id === 'vh-plain-1')!;
 
     expect(likedClip.title).toBe('视频号导入标题');
@@ -565,17 +579,23 @@ describe('HubModel', () => {
     expect(hub.platformLiked(bookmarkedClip)).toBe(false);
     expect(hub.platformSaved(bookmarkedClip)).toBe(true);
 
+    expect(hub.platformLiked(bothClip)).toBe(true);
+    expect(hub.platformSaved(bothClip)).toBe(true);
+    expect(hub.saved(bothClip)).toBe(false);
+
     expect(hub.platformLiked(plainClip)).toBe(false);
     expect(hub.platformSaved(plainClip)).toBe(false);
-    hub.setPreference(plainClip, 1);
-    expect(hub.platformLiked(plainClip)).toBe(true);
+    hub.setPreference(plainClip, 2);
+    expect(hub.platformLiked(plainClip)).toBe(false);
     expect(hub.platformSaved(plainClip)).toBe(false);
     await hub.setSaved(plainClip, true);
     expect(api.updateAsset).toHaveBeenCalledWith({
       params: { id: 'vh-plain-1' },
       body: { isFavorite: true },
     });
-    expect(hub.platformSaved(plainClip)).toBe(true);
+    expect(hub.saved(plainClip)).toBe(true);
+    expect(hub.platformLiked(plainClip)).toBe(false);
+    expect(hub.platformSaved(plainClip)).toBe(false);
 
     hub.destroy();
   });
@@ -1133,7 +1153,7 @@ describe('HubModel', () => {
     });
 
     expect(hub.preference(clip)).toBe(2);
-    expect(hub.platformLiked(clip)).toBe(true);
+    expect(hub.platformLiked(clip)).toBe(false);
     expect(hub.platformSaved(clip)).toBe(true);
     expect(hub.saved(clip)).toBe(false);
 
@@ -1207,6 +1227,7 @@ describe('HubModel', () => {
     });
     const movieAsset = makeVideoAsset({
       id: 'cinema-movie-1',
+      fileCreatedAt: '2026-03-02T00:00:00.000Z',
       originalPath: '/videohub/cinema/盗梦空间.mp4',
       duration: 8_880_000,
       exifInfo: { description: '@克里斯托弗·诺兰\n盗梦空间 #科幻' },
@@ -1218,6 +1239,7 @@ describe('HubModel', () => {
 
     const seriesAsset = makeVideoAsset({
       id: 'cinema-series-1',
+      fileCreatedAt: '2026-03-01T00:00:00.000Z',
       originalPath: '/videohub/cinema/三体/S01E01.mp4',
       duration: 2_700_000,
       exifInfo: { description: '@剧集导演\n三体 第1集' },

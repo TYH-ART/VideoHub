@@ -234,7 +234,7 @@
               hub.navigate('import');
             }}
             aria-current={hub.view === 'import' ? 'page' : undefined}
-            class="upload-link flex size-10 items-center justify-center rounded-lg text-sky-300 no-underline transition-colors hover:text-sky-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+            class="upload-link flex size-10 items-center justify-center rounded-lg text-[#e7e7ec] no-underline transition-colors hover:text-white focus-visible:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           >
             <Icon icon={mdiCloudUploadOutline} size="1.58rem" aria-hidden />
           </a>
@@ -254,12 +254,10 @@
               aria-label="账号菜单"
               aria-expanded={isAccountMenuOpen}
               title="{authManager.user.name} ({authManager.user.email})"
-              class="account flex rounded-full bg-linear-to-tr from-cyan-400 via-blue-500 to-pink-400 p-[1.5px] transition-transform hover:scale-105"
+              class="account flex rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               {#key authManager.user}
-                <span class="flex rounded-full bg-[#101014] p-0.5">
-                  <UserAvatar user={authManager.user} size="sm" noTitle />
-                </span>
+                <UserAvatar user={authManager.user} size="sm" noTitle />
               {/key}
             </button>
 

@@ -101,7 +101,7 @@ export class VideoHubController {
       favorites: 0,
     };
     for (const item of this.displayItems) {
-      if (item.inLiked || this.isItemLiked(item)) {
+      if (item.inLiked) {
         counts.liked += 1;
       }
       if (item.inBookmarked) {

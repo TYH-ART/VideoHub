@@ -2,12 +2,13 @@
   import { Icon } from '@immich/ui';
   import {
     mdiAlertCircleOutline,
+    mdiBookmarkOutline,
     mdiCheck,
     mdiChevronDown,
     mdiClose,
+    mdiHeartOutline,
     mdiMagnify,
     mdiRefresh,
-    mdiStarOutline,
     mdiViewGridOutline,
   } from '@mdi/js';
   import { page } from '$app/state';
@@ -25,7 +26,8 @@
 
   const icons: Record<ActiveVideoHubFilter, string> = {
     all: mdiViewGridOutline,
-    favorites: mdiStarOutline,
+    liked: mdiHeartOutline,
+    bookmarked: mdiBookmarkOutline,
   };
   const normalizedFilter = $derived(normalizeVideoHubFilter(controller.activeFilter));
   const activeOption = $derived(

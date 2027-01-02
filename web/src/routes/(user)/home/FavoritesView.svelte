@@ -107,7 +107,7 @@
 
   const visibleHubClips = $derived([...hub.clips, ...hub.cinemaClips].filter((clip) => !organizer.hidden(clip.id)));
   const clipById = $derived(new Map(visibleHubClips.map((clip) => [clip.id, clip])));
-  const defaultClips = $derived(visibleHubClips.filter((clip) => hub.platformSaved(clip)));
+  const defaultClips = $derived(visibleHubClips.filter((clip) => hub.saved(clip)));
 
   const customFolderCounts = $derived.by(() => {
     const counts = new Map<string, number>();

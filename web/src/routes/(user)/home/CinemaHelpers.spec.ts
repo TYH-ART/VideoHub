@@ -373,7 +373,7 @@ describe('CinemaHelpers', () => {
     }
   });
 
-  it('unifies platform-imported favorites, default favorites, and folder members for saved badges and filters', () => {
+  it('counts only default saved and custom folder members as saved, never imported platform bookmarks', () => {
     localStorage.clear();
     const hub = new HubModel();
     const importedBookmark = makeVideoClip({
@@ -411,7 +411,8 @@ describe('CinemaHelpers', () => {
     try {
       const folderIds = collectFolderSavedIds(folders.items);
 
-      expect(isClipSaved(hub, importedBookmark, folderIds)).toBe(true);
+      expect(hub.platformSaved(importedBookmark)).toBe(true);
+      expect(isClipSaved(hub, importedBookmark, folderIds)).toBe(false);
       expect(isClipSaved(hub, defaultSaved, folderIds)).toBe(true);
       expect(isClipSaved(hub, folderMember, folderIds)).toBe(true);
       expect(isClipSaved(hub, unsaved, folderIds)).toBe(false);
@@ -433,8 +434,94 @@ describe('CinemaHelpers', () => {
       expect(savedEntries.map((entry) => (entry.kind === 'single' ? entry.item.id : entry.series.id)).sort()).toEqual([
         'mv-default',
         'mv-folder',
-        'mv-imported',
       ]);
+    } finally {
+      folderItemsSpy.mockRestore();
+    }
+  });
+
+  it('keeps imported-only bookmarks at zero saved until manually added and returns to zero after removal', () => {
+    localStorage.clear();
+    const hub = new HubModel();
+    const importedOnly = makeVideoClip({
+      id: 'mv-imported-only',
+      title: 'Imported Only',
+      duration: 5400,
+      isFavorite: false,
+      videohub: { kind: 'movie', bookmarked: true, hasCover: true },
+    });
+    let currentFolders: { id: string; name: string; ids: string[] }[] = [];
+    const folderItemsSpy = vi.spyOn(folders, 'items', 'get').mockImplementation(() => currentFolders);
+
+    try {
+      const library = buildCinemaLibrary([importedOnly], {});
+      const entry = library.allEntries[0];
+
+      expect(hub.platformSaved(importedOnly)).toBe(true);
+      expect(hub.saved(importedOnly)).toBe(false);
+      expect(isClipSaved(hub, importedOnly, collectFolderSavedIds(currentFolders))).toBe(false);
+      expect(isEntrySaved(entry, hub)).toBe(false);
+      expect(
+        filterAndSortCinemaEntries(library.allEntries, {
+          tab: 'all',
+          query: '',
+          localFilter: 'saved',
+          sortBy: 'recent-added',
+          hub,
+        }),
+      ).toEqual([]);
+
+      importedOnly.asset.isFavorite = true;
+      expect(isClipSaved(hub, importedOnly, collectFolderSavedIds(currentFolders))).toBe(true);
+      expect(isEntrySaved(entry, hub)).toBe(true);
+      expect(
+        filterAndSortCinemaEntries(library.allEntries, {
+          tab: 'all',
+          query: '',
+          localFilter: 'saved',
+          sortBy: 'recent-added',
+          hub,
+        }),
+      ).toHaveLength(1);
+
+      importedOnly.asset.isFavorite = false;
+      expect(isClipSaved(hub, importedOnly, collectFolderSavedIds(currentFolders))).toBe(false);
+      expect(isEntrySaved(entry, hub)).toBe(false);
+      expect(
+        filterAndSortCinemaEntries(library.allEntries, {
+          tab: 'all',
+          query: '',
+          localFilter: 'saved',
+          sortBy: 'recent-added',
+          hub,
+        }),
+      ).toEqual([]);
+
+      currentFolders = [{ id: 'f1', name: 'Manual', ids: [importedOnly.id] }];
+      expect(isClipSaved(hub, importedOnly, collectFolderSavedIds(currentFolders))).toBe(true);
+      expect(isEntrySaved(entry, hub)).toBe(true);
+      expect(
+        filterAndSortCinemaEntries(library.allEntries, {
+          tab: 'all',
+          query: '',
+          localFilter: 'saved',
+          sortBy: 'recent-added',
+          hub,
+        }),
+      ).toHaveLength(1);
+
+      currentFolders = [{ id: 'f1', name: 'Manual', ids: [] }];
+      expect(isClipSaved(hub, importedOnly, collectFolderSavedIds(currentFolders))).toBe(false);
+      expect(isEntrySaved(entry, hub)).toBe(false);
+      expect(
+        filterAndSortCinemaEntries(library.allEntries, {
+          tab: 'all',
+          query: '',
+          localFilter: 'saved',
+          sortBy: 'recent-added',
+          hub,
+        }),
+      ).toEqual([]);
     } finally {
       folderItemsSpy.mockRestore();
     }

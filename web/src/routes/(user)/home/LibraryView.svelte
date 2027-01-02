@@ -2,8 +2,12 @@
   import { Icon } from '@immich/ui';
   import {
     mdiAlertCircleOutline,
+    mdiBookmark,
+    mdiBookmarkOutline,
     mdiCheck,
     mdiChevronDown,
+    mdiHeart,
+    mdiHeartOutline,
     mdiRefresh,
     mdiStar,
     mdiStarOutline,
@@ -33,6 +37,7 @@
   import { organizer } from './organizer.svelte.ts';
 
   type FilterDropdownKind = 'source' | 'sort';
+  type PlatformRecordFilter = 'all' | 'liked' | 'saved';
   type SavedFilter = 'all' | 'saved';
 
   interface Props {
@@ -41,6 +46,7 @@
 
   let { hub }: Props = $props();
 
+  let platformFilter = $state<PlatformRecordFilter>('all');
   let savedFilter = $state<SavedFilter>('all');
   let sortBy = $state<SortOption>('newest');
   let viewMode = $state<ViewMode>('grid');
@@ -103,7 +109,7 @@
   $effect(() => {
     void hub.source;
     if (isPlatformHome) {
-      savedFilter = 'all';
+      platformFilter = 'all';
     }
   });
 
@@ -124,10 +130,24 @@
   });
 
   const allCount = $derived(baseClips.length);
+  const platformLikedCount = $derived(baseClips.filter((clip) => hub.platformLiked(clip)).length);
+  const platformSavedCount = $derived(baseClips.filter((clip) => hub.platformSaved(clip)).length);
   const savedCount = $derived(baseClips.filter((clip) => isClipSaved(clip)).length);
 
   const filteredClips = $derived.by(() => {
-    const matched = savedFilter === 'saved' ? baseClips.filter((clip) => isClipSaved(clip)) : baseClips;
+    const matched = isPlatformHome
+      ? baseClips.filter((clip) => {
+          if (platformFilter === 'liked') {
+            return hub.platformLiked(clip);
+          }
+          if (platformFilter === 'saved') {
+            return hub.platformSaved(clip);
+          }
+          return true;
+        })
+      : savedFilter === 'saved'
+        ? baseClips.filter((clip) => isClipSaved(clip))
+        : baseClips;
     return sortClips(matched, sortBy);
   });
 
@@ -141,13 +161,16 @@
   const selectedCount = $derived(selectedClips.length);
   const allFilteredSelected = $derived(filteredClips.length > 0 && selectedCount === filteredClips.length);
   const hasActiveFilters = $derived(
-    (!isPlatformHome && activeSource !== 'all') || savedFilter !== 'all' || Boolean(hub.query.trim()),
+    (!isPlatformHome && (activeSource !== 'all' || savedFilter !== 'all')) ||
+      (isPlatformHome && platformFilter !== 'all') ||
+      Boolean(hub.query.trim()),
   );
 
   $effect(() => {
     void isPlatformHome;
     void hub.source;
     void activeSource;
+    void platformFilter;
     void savedFilter;
     void hub.query;
     void sortBy;
@@ -240,6 +263,7 @@
   }
 
   function resetAllFilters() {
+    platformFilter = 'all';
     savedFilter = 'all';
     hub.query = '';
     if (!isPlatformHome && activeSource !== 'all') {
@@ -277,7 +301,102 @@
         isPlatformHome ? 'flex-wrap' : 'scrollbar-hidden flex-nowrap overflow-x-auto',
       ]}
     >
-      {#if !isPlatformHome}
+      {#if isPlatformHome}
+        <div
+          role="tablist"
+          aria-label={`${activePlatformLabel}分类筛选`}
+          class="flex flex-wrap items-center gap-1.5 sm:gap-2"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={platformFilter === 'all'}
+            onclick={() => {
+              platformFilter = 'all';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              platformFilter === 'all'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <span>全部</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                platformFilter === 'all' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {allCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={platformFilter === 'liked'}
+            title="原平台导入点赞记录"
+            onclick={() => {
+              platformFilter = 'liked';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              platformFilter === 'liked'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <Icon
+              icon={platformFilter === 'liked' ? mdiHeart : mdiHeartOutline}
+              size="0.95rem"
+              class={platformFilter === 'liked' ? 'text-black' : 'text-zinc-300'}
+              aria-hidden
+            />
+            <span>点赞</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                platformFilter === 'liked' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {platformLikedCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={platformFilter === 'saved'}
+            title="原平台导入收藏记录"
+            onclick={() => {
+              platformFilter = 'saved';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              platformFilter === 'saved'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <Icon
+              icon={platformFilter === 'saved' ? mdiBookmark : mdiBookmarkOutline}
+              size="0.95rem"
+              class={platformFilter === 'saved' ? 'text-black' : 'text-zinc-300'}
+              aria-hidden
+            />
+            <span>收藏</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                platformFilter === 'saved' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {platformSavedCount}
+            </span>
+          </button>
+        </div>
+      {:else}
         <button
           type="button"
           title={currentSourceTitle}
@@ -299,70 +418,66 @@
           {/if}
           <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
         </button>
+
+        <div role="tablist" aria-label="收藏筛选" class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={savedFilter === 'all'}
+            onclick={() => {
+              savedFilter = 'all';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              savedFilter === 'all'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <span>全部</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                savedFilter === 'all' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {allCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={savedFilter === 'saved'}
+            title="包含默认收藏与收藏夹成员"
+            onclick={() => {
+              savedFilter = 'saved';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              savedFilter === 'saved'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <Icon
+              icon={savedFilter === 'saved' ? mdiStar : mdiStarOutline}
+              size="0.95rem"
+              class={savedFilter === 'saved' ? 'text-black' : 'text-amber-400'}
+              aria-hidden
+            />
+            <span>收藏</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                savedFilter === 'saved' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {savedCount}
+            </span>
+          </button>
+        </div>
       {/if}
-
-      <div
-        role="tablist"
-        aria-label={isPlatformHome ? `${activePlatformLabel}分类筛选` : '收藏筛选'}
-        class="flex shrink-0 items-center gap-1.5 sm:gap-2"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={savedFilter === 'all'}
-          onclick={() => {
-            savedFilter = 'all';
-          }}
-          class={[
-            'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-            savedFilter === 'all'
-              ? 'border-white bg-white font-semibold text-black'
-              : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
-          ]}
-        >
-          <span>全部</span>
-          <span
-            class={[
-              'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-              savedFilter === 'all' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
-            ]}
-          >
-            {allCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={savedFilter === 'saved'}
-          title="包含平台导入收藏、默认收藏与收藏夹成员"
-          onclick={() => {
-            savedFilter = 'saved';
-          }}
-          class={[
-            'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-            savedFilter === 'saved'
-              ? 'border-white bg-white font-semibold text-black'
-              : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
-          ]}
-        >
-          <Icon
-            icon={savedFilter === 'saved' ? mdiStar : mdiStarOutline}
-            size="0.95rem"
-            class={savedFilter === 'saved' ? 'text-black' : 'text-amber-400'}
-            aria-hidden
-          />
-          <span>收藏</span>
-          <span
-            class={[
-              'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-              savedFilter === 'saved' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
-            ]}
-          >
-            {savedCount}
-          </span>
-        </button>
-      </div>
 
       <div class={['ml-auto flex items-center gap-1.5 sm:gap-2', isPlatformHome ? 'flex-wrap' : 'shrink-0']}>
         <button

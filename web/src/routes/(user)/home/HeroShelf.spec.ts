@@ -35,6 +35,7 @@ function createMockHub(initialClips: Clip[]): HubModel {
     homeRevision: 0,
     clips: initialClips,
     pinned: [] as string[],
+    explicitPinned: [] as string[],
     history: {} as Record<string, WatchHistoryEntry>,
     play: vi.fn(),
     load: vi.fn(async () => {}),
@@ -47,7 +48,7 @@ function createMockHub(initialClips: Clip[]): HubModel {
 }
 
 describe('HeroShelf', () => {
-  it('keeps top hero recommendation and replaces platform sections with a single mixed waterfall', async () => {
+  it('keeps the hero above a mixed grid with uniform landscape frames', async () => {
     const clips = [
       makeClip(1, 'bilibili', 1920, 1080),
       makeClip(2, 'douyin', 1080, 1920),
@@ -74,7 +75,7 @@ describe('HeroShelf', () => {
 
     const portraitNode = Array.from(items).find((node) => node.dataset.clipId === 'clip-2');
     const landscapeNode = Array.from(items).find((node) => node.dataset.clipId === 'clip-1');
-    expect(Number(portraitNode?.style.getPropertyValue('--card-aspect'))).toBeCloseTo(9 / 16, 2);
+    expect(Number(portraitNode?.style.getPropertyValue('--card-aspect'))).toBeCloseTo(16 / 9, 2);
     expect(Number(landscapeNode?.style.getPropertyValue('--card-aspect'))).toBeCloseTo(16 / 9, 2);
   });
 

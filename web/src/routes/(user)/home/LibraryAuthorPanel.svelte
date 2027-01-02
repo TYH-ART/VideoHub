@@ -43,7 +43,7 @@
 
   const batchSize = $derived(Math.max(24, display.batch || 72));
   const gridVars = $derived(getResponsiveGridVars((base) => display.columns(base), display.density));
-  const isPinned = $derived(Boolean(hub.author && hub.pinned.includes(hub.author)));
+  const isPinned = $derived(Boolean(hub.author && hub.explicitPinned.includes(hub.author)));
   const directorySources = $derived.by(() => {
     const sources: SourceFilter[] = ['all', 'bilibili', 'douyin', 'youtube'];
     for (const id of ['x', 'instagram', 'other'] as const) {
@@ -91,7 +91,7 @@
     }
 
     const queryNormalized = normalizeSearchString(hub.query);
-    const pinnedSet = new Set(hub.pinned);
+    const pinnedRank = new Map(hub.explicitPinned.map((name, index) => [name, index]));
 
     return [...groups.values()]
       .filter((entry) => !queryNormalized || normalizeSearchString(entry.name).includes(queryNormalized))
@@ -99,13 +99,16 @@
         const avatarUrl = artwork.avatar(entry.name);
         return {
           ...entry,
-          pinned: pinnedSet.has(entry.name),
+          pinned: pinnedRank.has(entry.name),
           avatarUrl,
         };
       })
       .sort((a, b) => {
         if (a.pinned !== b.pinned) {
           return a.pinned ? -1 : 1;
+        }
+        if (a.pinned && b.pinned) {
+          return (pinnedRank.get(a.name) ?? 0) - (pinnedRank.get(b.name) ?? 0);
         }
         if (b.total !== a.total) {
           return b.total - a.total;

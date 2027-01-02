@@ -24,11 +24,13 @@ export interface MasonryLayoutOptions {
   containerWidth: number;
   columnCount: number;
   gap: number;
+  rowGap?: number;
   footerHeight: number;
 }
 
 export interface MasonryItemLayout {
   entry: FeedEntry;
+  row: number;
   column: number;
   top: number;
   left: number;
@@ -42,9 +44,11 @@ export interface MasonryLayoutResult {
   totalHeight: number;
 }
 
+export const HOME_CARD_ASPECT_RATIO = 16 / 9;
+
 const MIN_ASPECT_RATIO = 0.45;
 const MAX_ASPECT_RATIO = 2.4;
-const LANDSCAPE_FALLBACK_RATIO = 16 / 9;
+const LANDSCAPE_FALLBACK_RATIO = HOME_CARD_ASPECT_RATIO;
 const PORTRAIT_FALLBACK_RATIO = 9 / 16;
 
 function shuffleInPlace<T>(items: T[], random: () => number): T[] {
@@ -218,65 +222,54 @@ export function resolveClipAspectRatio(clip: Clip): number {
 }
 
 export function resolveWaterfallColumns(containerWidth: number, getColumns: (base: number) => number): number {
-  const xlCols = Math.max(2, Math.round(getColumns(4)));
+  const desktopCols = Math.max(2, Math.min(6, Math.round(getColumns(10 / 3))));
   if (containerWidth < 640) {
     return 2;
   }
-  if (containerWidth < 768) {
-    return Math.max(2, Math.min(3, xlCols));
-  }
-  if (containerWidth < 1024) {
-    return Math.max(2, Math.min(4, xlCols));
+  if (containerWidth < 900) {
+    return Math.max(2, Math.min(3, desktopCols));
   }
   if (containerWidth < 1280) {
-    return Math.max(2, Math.min(5, xlCols));
+    return Math.max(2, Math.min(4, desktopCols));
   }
-  return xlCols;
+  return desktopCols;
 }
 
 export function computeMasonryLayout(
   entries: readonly FeedEntry[],
-  getAspectRatio: (clipId: string) => number,
+  _: ((clipId: string) => number) | undefined,
   options: MasonryLayoutOptions,
 ): MasonryLayoutResult {
   const columnCount = Math.max(1, Math.floor(options.columnCount));
-  const gap = Math.max(0, options.gap);
+  const columnGap = Math.max(0, options.gap);
+  const rowGap = Math.max(0, options.rowGap ?? columnGap);
   const safeWidth = Math.max(columnCount * 80, options.containerWidth);
-  const columnWidth = (safeWidth - gap * (columnCount - 1)) / columnCount;
-  const columnHeights = Array.from({ length: columnCount }, () => 0);
+  const columnWidth = (safeWidth - columnGap * (columnCount - 1)) / columnCount;
+  const coverHeight = columnWidth / HOME_CARD_ASPECT_RATIO;
+  const itemHeight = Math.round(coverHeight + options.footerHeight);
   const items: MasonryItemLayout[] = [];
 
-  for (const entry of entries) {
-    let targetColumn = 0;
-    let minHeight = columnHeights[0];
-    for (let col = 1; col < columnCount; col++) {
-      if (columnHeights[col] < minHeight) {
-        minHeight = columnHeights[col];
-        targetColumn = col;
-      }
-    }
-
-    const aspectRatio = clampAspectRatio(getAspectRatio(entry.clipId));
-    const coverHeight = columnWidth / aspectRatio;
-    const height = Math.round(coverHeight + options.footerHeight);
-    const top = columnHeights[targetColumn];
-    const left = targetColumn * (columnWidth + gap);
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
+    const row = Math.floor(index / columnCount);
+    const column = index % columnCount;
+    const top = row * (itemHeight + rowGap);
+    const left = column * (columnWidth + columnGap);
 
     items.push({
       entry,
-      column: targetColumn,
+      row,
+      column,
       top,
       left,
       width: columnWidth,
-      height,
-      aspectRatio,
+      height: itemHeight,
+      aspectRatio: HOME_CARD_ASPECT_RATIO,
     });
-
-    columnHeights[targetColumn] = top + height + gap;
   }
 
-  const maxColumnHeight = columnHeights.reduce((max, value) => Math.max(max, value), 0);
-  const totalHeight = maxColumnHeight > 0 ? Math.max(0, maxColumnHeight - gap) : 0;
+  const rowCount = entries.length > 0 ? Math.ceil(entries.length / columnCount) : 0;
+  const totalHeight = rowCount > 0 ? rowCount * itemHeight + Math.max(0, rowCount - 1) * rowGap : 0;
 
   return { items, totalHeight };
 }

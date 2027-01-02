@@ -259,7 +259,7 @@
   const clipFolderCount = $derived(folders.items.filter((folder) => folder.ids.includes(clip.id)).length);
   const isAnySaved = $derived(isClipSaved(hub, clip));
   const isPinned = $derived(
-    Boolean(authorName && (hub.pinned.includes(authorName) || hub.pinned.includes(clip.author))),
+    Boolean(authorName && (hub.explicitPinned.includes(authorName) || hub.explicitPinned.includes(clip.author))),
   );
   const avatarInitial = $derived(getAvatarInitial(displayAuthor));
   const avatarTone = $derived(getAvatarTone(displayAuthor));

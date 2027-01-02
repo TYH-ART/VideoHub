@@ -315,28 +315,53 @@ describe('HubModel', () => {
     await hub.load();
 
     expect(hub.pinned).toEqual(['九品芝麻铲屎官', '山野骑行记录', '城市旅行家']);
+    expect(hub.explicitPinned).toEqual([]);
+
+    hub.togglePin('效率玩家');
+    expect(hub.pinned).toEqual(['效率玩家']);
+    expect(hub.explicitPinned).toEqual(['效率玩家']);
 
     hub.togglePin('山野骑行记录');
-    expect(hub.pinned).toEqual(['九品芝麻铲屎官', '城市旅行家']);
+    expect(hub.pinned).toEqual(['山野骑行记录', '效率玩家']);
+    expect(hub.explicitPinned).toEqual(['山野骑行记录', '效率玩家']);
 
-    hub.togglePin('九品芝麻铲屎官');
-    hub.togglePin('城市旅行家');
+    hub.togglePin('效率玩家');
+    expect(hub.pinned).toEqual(['山野骑行记录']);
+    expect(hub.explicitPinned).toEqual(['山野骑行记录']);
+
+    hub.togglePin('山野骑行记录');
     expect(hub.pinned).toEqual([]);
+    expect(hub.explicitPinned).toEqual([]);
     expect(localStorage.getItem(`${PINNED_STORAGE_PREFIX}${adminUserId}`)).toBe('[]');
     hub.destroy();
 
     const reloadedHub = new HubModel();
     await reloadedHub.load();
     expect(reloadedHub.pinned).toEqual([]);
+    expect(reloadedHub.explicitPinned).toEqual([]);
     reloadedHub.destroy();
+
+    localStorage.setItem(`${PINNED_STORAGE_PREFIX}${adminUserId}`, JSON.stringify(['城市旅行家', '九品芝麻铲屎官']));
+    const legacyHub = new HubModel();
+    await legacyHub.load();
+    expect(legacyHub.explicitPinned).toEqual(['城市旅行家', '九品芝麻铲屎官']);
+    expect(legacyHub.pinned).toEqual(['城市旅行家', '九品芝麻铲屎官']);
+    legacyHub.togglePin('效率玩家');
+    expect(legacyHub.explicitPinned).toEqual(['效率玩家', '城市旅行家', '九品芝麻铲屎官']);
+    legacyHub.togglePin('城市旅行家');
+    expect(legacyHub.explicitPinned).toEqual(['效率玩家', '九品芝麻铲屎官']);
+    legacyHub.destroy();
+    localStorage.setItem(`${PINNED_STORAGE_PREFIX}${adminUserId}`, '[]');
 
     const secondUser = factory.user({ id: 'user-2' });
     authManager.setUser(secondUser);
     authManager.setPreferences(factory.preferences());
     const user2Hub = new HubModel();
     expect(user2Hub.pinned).toEqual([]);
+    expect(user2Hub.explicitPinned).toEqual([]);
     user2Hub.togglePin('刀哥夜谈');
     expect(user2Hub.pinned).toEqual(['刀哥夜谈']);
+    expect(user2Hub.explicitPinned).toEqual(['刀哥夜谈']);
     expect(localStorage.getItem(`${PINNED_STORAGE_PREFIX}user-2`)).toBe('["刀哥夜谈"]');
     expect(localStorage.getItem(`${PINNED_STORAGE_PREFIX}${adminUserId}`)).toBe('[]');
     user2Hub.destroy();

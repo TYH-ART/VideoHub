@@ -3,6 +3,7 @@
   import { mdiChevronDown, mdiChevronUp, mdiClose, mdiPencil, mdiPinOutline, mdiRefresh } from '@mdi/js';
   import { onMount } from 'svelte';
   import AuthorAvatar from './AuthorAvatar.svelte';
+  import AuthorMergePanel from './AuthorMergePanel.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
   import { artwork } from './artwork.svelte.ts';
   import {
@@ -122,6 +123,7 @@
   }
 </script>
 
+<div class="flex flex-col gap-4">
 <section aria-label="作者排序设置" class="overflow-hidden rounded-2xl border border-white/10 bg-[#141416]">
   <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
     <div class="flex min-w-0 items-center gap-2">
@@ -319,3 +321,6 @@
     {/if}
   </div>
 </section>
+
+<AuthorMergePanel {hub} platform={selectedPlatform} />
+</div>

@@ -16,6 +16,7 @@
   import { untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { SvelteSet } from 'svelte/reactivity';
+  import { authorAliases } from './author-aliases.svelte.ts';
   import { folders } from './folders.svelte.ts';
   import { getSourceLabel } from './library-helpers.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
@@ -260,7 +261,16 @@
       newAuthorRef?.focus();
       return;
     }
-    organizer.setAuthor(targetIds, authorToApply);
+    const grouped = new Map<string, string[]>();
+    for (const clip of targetClips) {
+      const name = authorAliases.resolve(clip.source, authorToApply);
+      const ids = grouped.get(name) ?? [];
+      ids.push(clip.id);
+      grouped.set(name, ids);
+    }
+    for (const [name, ids] of grouped) {
+      organizer.setAuthor(ids, name);
+    }
     organizer.close();
   }
 

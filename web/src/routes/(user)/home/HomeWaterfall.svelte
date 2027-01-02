@@ -1,14 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { SvelteMap } from 'svelte/reactivity';
   import ClipCard from './ClipCard.svelte';
   import { display } from './display.svelte.ts';
   import {
+    HOME_CARD_ASPECT_RATIO,
     HomeFeedDeck,
-    clampAspectRatio,
     computeMasonryLayout,
     getVisibleMasonryItems,
-    resolveClipAspectRatio,
     resolveWaterfallColumns,
     type FeedEntry,
   } from './home-feed.ts';
@@ -23,7 +21,6 @@
   let { hub, clips, queryKey }: Props = $props();
 
   const deck = new HomeFeedDeck();
-  const detectedRatios = new SvelteMap<string, number>();
 
   let containerEl = $state<HTMLDivElement | undefined>(undefined);
   let feedEntries = $state<FeedEntry[]>([]);
@@ -36,18 +33,10 @@
 
   const clipMap = $derived(new Map(clips.map((clip) => [clip.id, clip])));
   const columnCount = $derived(resolveWaterfallColumns(containerWidth, (base) => display.columns(base)));
-  const gap = $derived(containerWidth < 640 ? 12 : 16);
-  const footerHeight = $derived(display.author || display.date ? 74 : 52);
-  const batchSize = $derived(Math.max(columnCount * 4, 16));
-
-  function getAspectRatio(clipId: string): number {
-    const detected = detectedRatios.get(clipId);
-    if (detected !== undefined) {
-      return detected;
-    }
-    const clip = clipMap.get(clipId);
-    return clip ? resolveClipAspectRatio(clip) : 16 / 9;
-  }
+  const columnGap = $derived(containerWidth < 640 ? 12 : 20);
+  const rowGap = $derived(containerWidth < 640 ? 18 : 24);
+  const footerHeight = $derived(display.author || display.date ? 72 : 50);
+  const batchSize = $derived(Math.max(columnCount * 4, 20));
 
   function appendMore(allowLoop: boolean): boolean {
     const appended = deck.append(batchSize, allowLoop);
@@ -131,10 +120,11 @@
   });
 
   const layout = $derived(
-    computeMasonryLayout(feedEntries, getAspectRatio, {
+    computeMasonryLayout(feedEntries, undefined, {
       containerWidth,
       columnCount,
-      gap,
+      gap: columnGap,
+      rowGap,
       footerHeight,
     }),
   );
@@ -145,27 +135,6 @@
     const overscan = Math.max(viewportHeight * 1.5, 900);
     return getVisibleMasonryItems(layout.items, relativeTop, relativeBottom, overscan);
   });
-
-  function bindCoverRatio(node: HTMLElement, clipId: string) {
-    const handleLoad = (event: Event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLImageElement) || !target.classList.contains('clip-cover')) {
-        return;
-      }
-      if (target.naturalWidth <= 0 || target.naturalHeight <= 0) {
-        return;
-      }
-      const nextRatio = clampAspectRatio(target.naturalWidth / target.naturalHeight);
-      const currentRatio = detectedRatios.get(clipId);
-      if (currentRatio === undefined || Math.abs(currentRatio - nextRatio) > 0.05) {
-        detectedRatios.set(clipId, nextRatio);
-      }
-    };
-    node.addEventListener('load', handleLoad, true);
-    return () => {
-      node.removeEventListener('load', handleLoad, true);
-    };
-  }
 
   $effect(() => {
     const container = containerEl;
@@ -230,16 +199,17 @@
         {@const clip = clipMap.get(item.entry.clipId)}
         {#if clip}
           <div
-            {@attach (node) => bindCoverRatio(node, clip.id)}
             data-testid="waterfall-item"
             data-clip-id={clip.id}
             data-entry-key={item.entry.key}
+            data-row={item.row}
+            data-col={item.column}
             class="waterfall-card absolute top-0 left-0"
             style:width={`${item.width}px`}
             style:transform={`translate3d(${item.left}px, ${item.top}px, 0)`}
-            style:--card-aspect={item.aspectRatio}
+            style:--card-aspect={HOME_CARD_ASPECT_RATIO}
           >
-            <ClipCard {hub} {clip} portrait={item.aspectRatio < 1} />
+            <ClipCard {hub} {clip} />
           </div>
         {/if}
       {/each}
@@ -249,6 +219,15 @@
 
 <style>
   .waterfall-card :global(.clip-thumb) {
-    aspect-ratio: var(--card-aspect, 16 / 9);
+    aspect-ratio: 16 / 9;
+  }
+
+  .waterfall-card :global(.clip-cover) {
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .waterfall-card :global(.clip-card .line-clamp-2) {
+    min-height: 2.75em;
   }
 </style>

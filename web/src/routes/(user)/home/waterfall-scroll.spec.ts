@@ -47,6 +47,7 @@ function createMockHub(initialClips: Clip[]): HubModel {
     homeRevision: 0,
     clips: initialClips,
     pinned: [] as string[],
+    explicitPinned: [] as string[],
     history: {} as Record<string, WatchHistoryEntry>,
     play: vi.fn(),
     load: vi.fn(async () => {}),
@@ -277,6 +278,62 @@ describe('waterfall scroll acceptance', () => {
       const afterScrollHeight = waterfall!.getBoundingClientRect().height;
       const afterScrollVisible = getViewportVisibleItems(main);
 
+      expect(afterScrollHeight).toBeGreaterThan(initialHeight);
+      expect(afterScrollVisible.length).toBeGreaterThan(0);
+      expect(findOverlappingPair(afterScrollVisible)).toBeNull();
+    } finally {
+      main.remove();
+    }
+  });
+
+  it('renders a 5-column aligned 16:9 grid at 1904px width and appends on scroll without blanking', async () => {
+    const clips = makeMixedClips(120);
+    const hub = createMockHub(clips);
+    const main = createScrollableMain(1936, 900);
+
+    try {
+      await render(HomeWaterfall, {
+        target: main,
+        props: { hub, clips, queryKey: '' },
+      });
+      await flushLayout();
+
+      const waterfall = main.querySelector<HTMLElement>('[data-testid="home-waterfall"]');
+      expect(waterfall).not.toBeNull();
+      const initialHeight = waterfall!.getBoundingClientRect().height;
+
+      const row0 = getMountedItems(main).filter((item) => item.dataset.row === '0');
+      const row1 = getMountedItems(main).filter((item) => item.dataset.row === '1');
+      expect(row0).toHaveLength(5);
+      expect(row1).toHaveLength(5);
+
+      const row0Tops = row0.map((item) => item.getBoundingClientRect().top);
+      for (const top of row0Tops) {
+        expect(Math.abs(top - row0Tops[0])).toBeLessThanOrEqual(1);
+      }
+
+      for (let col = 0; col < 5; col++) {
+        const topItem = row0[col].getBoundingClientRect();
+        const nextItem = row1[col].getBoundingClientRect();
+        expect(Math.abs(nextItem.left - topItem.left)).toBeLessThanOrEqual(1);
+
+        if (col > 0) {
+          const prevItem = row0[col - 1].getBoundingClientRect();
+          const gap = topItem.left - prevItem.right;
+          expect(Math.abs(gap - 20)).toBeLessThanOrEqual(1.5);
+        }
+
+        const thumb = row0[col].querySelector<HTMLElement>('.clip-thumb');
+        expect(thumb).not.toBeNull();
+        const thumbRect = thumb!.getBoundingClientRect();
+        expect(Math.abs(thumbRect.width / thumbRect.height - 16 / 9)).toBeLessThan(0.05);
+      }
+
+      expect(findOverlappingPair(getViewportVisibleItems(main))).toBeNull();
+
+      await scrollMainTo(main, main.scrollHeight);
+      const afterScrollHeight = waterfall!.getBoundingClientRect().height;
+      const afterScrollVisible = getViewportVisibleItems(main);
       expect(afterScrollHeight).toBeGreaterThan(initialHeight);
       expect(afterScrollVisible.length).toBeGreaterThan(0);
       expect(findOverlappingPair(afterScrollVisible)).toBeNull();

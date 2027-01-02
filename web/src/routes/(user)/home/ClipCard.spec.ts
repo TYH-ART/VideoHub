@@ -47,10 +47,14 @@ function makeClip(id: string, duration = 600): Clip {
   };
 }
 
-function makeHub(history: Record<string, { time: number; duration: number; at: number }> = {}): HubModel {
+function makeHub(
+  history: Record<string, { time: number; duration: number; at: number }> = {},
+  overrides: { pinned?: string[]; explicitPinned?: string[] } = {},
+): HubModel {
   return {
     history,
-    pinned: [],
+    pinned: overrides.pinned ?? [],
+    explicitPinned: overrides.explicitPinned ?? [],
     saved: () => false,
     setSaved: vi.fn().mockResolvedValue(undefined),
     togglePin: vi.fn().mockResolvedValue(undefined),
@@ -84,11 +88,12 @@ describe('ClipCard resume progress display', () => {
     clip: Clip,
     history: Record<string, { time: number; duration: number; at: number }> = {},
     compact = false,
+    overrides: { pinned?: string[]; explicitPinned?: string[] } = {},
   ) {
     mounted = mount(ClipCard, {
       target,
       props: {
-        hub: makeHub(history),
+        hub: makeHub(history, overrides),
         clip,
         compact,
       },
@@ -169,5 +174,21 @@ describe('ClipCard resume progress display', () => {
     expect(resumeBadge?.parentElement).toBe(durationBadge?.parentElement);
     expect(resumeBadge?.className).toContain('truncate');
     expect(durationBadge?.className).toContain('shrink-0');
+  });
+
+  it('uses explicitPinned rather than default pinned for pin menu action', () => {
+    const clip = makeClip('clip-pin', 600);
+    renderCard(clip, {}, false, {
+      pinned: ['UP主'],
+      explicitPinned: [],
+    });
+
+    const moreButton = target.querySelector('button[aria-label="更多操作"]') as HTMLButtonElement | null;
+    moreButton?.click();
+    flushSync();
+
+    const menuItems = [...document.body.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim());
+    expect(menuItems).toContain('置顶作者');
+    expect(menuItems).not.toContain('取消置顶作者');
   });
 });

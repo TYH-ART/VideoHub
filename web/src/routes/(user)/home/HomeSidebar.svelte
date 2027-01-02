@@ -13,7 +13,8 @@
   let listEl = $state<HTMLElement>();
   let lastSource = hub.source;
   const unassigned = $derived(collectUnassignedClips(hub.clips, hub.source).length);
-  const entries = $derived(authorOrders.getSortedAuthors(hub.clips, hub.source));
+  const pinnedAuthors = $derived(hub.explicitPinned);
+  const entries = $derived(authorOrders.getSortedAuthors(hub.clips, hub.source, pinnedAuthors));
   const filtered = $derived(entries.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase())));
   $effect(() => {
     const currentSource = hub.source;
@@ -56,7 +57,7 @@
           }}
         >
           <AuthorAvatar name={author.name} cover={author.cover} /><span class="truncate">{author.name}</span>
-          {#if hub.pinned.includes(author.name)}<span class="shrink-0 text-[10px] text-sky-300">置顶</span>{/if}
+          {#if pinnedAuthors.includes(author.name)}<span class="shrink-0 text-[10px] text-sky-300">置顶</span>{/if}
           <span class="ml-auto text-xs text-zinc-500">{author.count}</span>
         </button>
       {:else}<p class="py-5 text-center text-xs text-zinc-400">暂无匹配作者</p>{/each}

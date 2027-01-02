@@ -113,31 +113,44 @@ describe('masonry layout and virtualization', () => {
     expect(resolveClipAspectRatio(makeClip('4', 'youtube'))).toBeCloseTo(16 / 9, 2);
   });
 
-  it('adapts column count for mobile and custom desktop columns', () => {
-    expect(resolveWaterfallColumns(390, (base) => base * 1.5)).toBe(2);
-    expect(resolveWaterfallColumns(1440, (base) => base * 1.5)).toBe(6);
-    expect(resolveWaterfallColumns(1440, (base) => base)).toBe(4);
+  it('adapts column count for mobile, tablet, 1904px default 5 columns, and custom density', () => {
+    const defaultDensity = (base: number) => Math.max(1, Math.round(base * 1.5));
+    expect(resolveWaterfallColumns(390, defaultDensity)).toBe(2);
+    expect(resolveWaterfallColumns(768, defaultDensity)).toBe(3);
+    expect(resolveWaterfallColumns(1100, defaultDensity)).toBe(4);
+    expect(resolveWaterfallColumns(1440, defaultDensity)).toBe(5);
+    expect(resolveWaterfallColumns(1904, defaultDensity)).toBe(5);
+    expect(resolveWaterfallColumns(1904, (base) => Math.max(1, Math.round(base * 1.25)))).toBe(4);
+    expect(resolveWaterfallColumns(1904, (base) => Math.max(1, Math.round(base * 1.0)))).toBe(3);
+    expect(resolveWaterfallColumns(1904, (base) => Math.max(1, Math.round(base * 1.75)))).toBe(6);
   });
 
-  it('places items into shortest columns and virtualizes visible window with scroll-back restoration', () => {
+  it('lays out uniform 16:9 aligned rows and virtualizes visible window with scroll-back restoration', () => {
     const deck = new HomeFeedDeck(createSeededRandom(3));
     const ids = Array.from({ length: 120 }, (_, index) => `clip-${index}`);
     deck.reset(ids);
     deck.append(120, false);
 
-    const layout = computeMasonryLayout(
-      deck.entries,
-      (clipId) => (Number(clipId.split('-')[1]) % 2 === 0 ? 16 / 9 : 9 / 16),
-      {
-        containerWidth: 1200,
-        columnCount: 4,
-        gap: 16,
-        footerHeight: 74,
-      },
-    );
+    const layout = computeMasonryLayout(deck.entries, undefined, {
+      containerWidth: 1904,
+      columnCount: 5,
+      gap: 20,
+      rowGap: 24,
+      footerHeight: 72,
+    });
 
     expect(layout.items).toHaveLength(120);
     expect(layout.totalHeight).toBeGreaterThan(3000);
+
+    for (let col = 0; col < 5; col++) {
+      expect(layout.items[col].row).toBe(0);
+      expect(layout.items[col].column).toBe(col);
+      expect(layout.items[col].top).toBe(0);
+      expect(layout.items[col].aspectRatio).toBeCloseTo(16 / 9, 4);
+      expect(layout.items[col + 5].row).toBe(1);
+      expect(layout.items[col + 5].left).toBeCloseTo(layout.items[col].left, 2);
+      expect(layout.items[col + 5].top).toBe(layout.items[5].top);
+    }
 
     const topVisible = getVisibleMasonryItems(layout.items, 0, 800, 400);
     expect(topVisible.length).toBeGreaterThan(0);

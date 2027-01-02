@@ -23,6 +23,7 @@ import {
   parseDouyinDescription,
   type VideoHubItem,
 } from '../videohub/videohub.ts';
+import { authorAliases } from './author-aliases.svelte.ts';
 import { display } from './display.svelte.ts';
 import { folderAuthor } from './folder-rules.svelte.ts';
 import { folders } from './folders.svelte.ts';
@@ -327,8 +328,10 @@ function buildClipFromDouyinItem(item: VideoHubItem): Clip {
 
 function resolveClipView(clip: Clip): Clip {
   const customAuthor = organizer.author(clip.id).trim() || folderAuthor(clip.asset);
-  if (customAuthor && customAuthor !== clip.author) {
-    return { ...clip, author: customAuthor };
+  const rawAuthor = customAuthor || clip.author.trim();
+  const resolvedAuthor = authorAliases.resolve(clip.source, rawAuthor);
+  if (resolvedAuthor !== clip.author) {
+    return { ...clip, author: resolvedAuthor };
   }
   return clip;
 }
@@ -586,6 +589,10 @@ export class HubModel {
     return this.#customPinned ?? this.#defaultPinned;
   }
 
+  get explicitPinned(): string[] {
+    return this.#customPinned ?? [];
+  }
+
   set pinned(value: string[]) {
     this.#customPinned = value;
   }
@@ -710,10 +717,10 @@ export class HubModel {
     }
     this.#ensureUserStorage();
 
-    const currentPinned = this.pinned;
+    const currentPinned = this.explicitPinned;
     const nextPinned = currentPinned.includes(cleaned)
       ? currentPinned.filter((entry) => entry !== cleaned)
-      : [...currentPinned, cleaned];
+      : [cleaned, ...currentPinned];
     this.#customPinned = nextPinned;
     writeStorageJson(this.#pinnedStorageKey(), nextPinned);
   }
@@ -1120,6 +1127,7 @@ export class HubModel {
   }
 
   #ensureUserStorage(): void {
+    authorAliases.syncUser();
     const userId = this.#resolveUserId();
     if (this.#activeUserId === userId) {
       return;

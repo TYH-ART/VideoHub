@@ -5,6 +5,7 @@ import { QueryKeys } from '#lib/queries/query-keys.ts';
 import { getMyUserQuery } from '#lib/queries/user.query.ts';
 import { hashKey } from '@tanstack/svelte-query';
 import { browser } from '$app/env';
+import { authorAliases } from './author-aliases.svelte.ts';
 import type { Clip } from './model.svelte.ts';
 import { organizer } from './organizer.svelte.ts';
 
@@ -124,7 +125,7 @@ export function normalizeAuthorPlatform(source: string): AuthorPlatform {
 
 export function resolveClipAuthor(clip: Clip): string {
   const override = organizer.author(clip.id).trim();
-  return override || clip.author.trim();
+  return authorAliases.resolve(clip.source, override || clip.author.trim());
 }
 
 export function collectUnassignedClips(clips: Clip[], source: string): Clip[] {
@@ -173,24 +174,50 @@ function compareByCountDesc(a: AuthorEntry, b: AuthorEntry): number {
   return a.name.localeCompare(b.name, 'zh-CN');
 }
 
-export function sortPlatformAuthors(authors: AuthorEntry[], prefs?: PlatformAuthorPrefs): AuthorEntry[] {
+export function sortPlatformAuthors(
+  authors: AuthorEntry[],
+  prefs?: PlatformAuthorPrefs,
+  pinned: readonly string[] = [],
+): AuthorEntry[] {
   if (authors.length <= 1) {
     return [...authors];
   }
+  const pinnedRank = new Map<string, number>();
+  for (const name of sanitizeOrderList(pinned)) {
+    pinnedRank.set(name, pinnedRank.size);
+  }
+  const comparePinned = (a: AuthorEntry, b: AuthorEntry): number => {
+    const rankA = pinnedRank.get(a.name);
+    const rankB = pinnedRank.get(b.name);
+    if (rankA !== undefined && rankB !== undefined) {
+      return rankA - rankB;
+    }
+    if (rankA !== undefined) {
+      return -1;
+    }
+    if (rankB !== undefined) {
+      return 1;
+    }
+    return 0;
+  };
   const mode = prefs?.mode ?? 'count';
   if (mode === 'name') {
-    return [...authors].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    return [...authors].sort((a, b) => comparePinned(a, b) || a.name.localeCompare(b.name, 'zh-CN'));
   }
   if (mode === 'manual') {
     const order = prefs?.order ?? [];
     if (order.length === 0) {
-      return [...authors].sort(compareByCountDesc);
+      return [...authors].sort((a, b) => comparePinned(a, b) || compareByCountDesc(a, b));
     }
     const rank = new Map<string, number>();
     for (let index = 0; index < order.length; index++) {
       rank.set(order[index], index);
     }
     return [...authors].sort((a, b) => {
+      const pinnedDiff = comparePinned(a, b);
+      if (pinnedDiff !== 0) {
+        return pinnedDiff;
+      }
       const rankA = rank.get(a.name);
       const rankB = rank.get(b.name);
       if (rankA !== undefined && rankB !== undefined) {
@@ -205,7 +232,7 @@ export function sortPlatformAuthors(authors: AuthorEntry[], prefs?: PlatformAuth
       return compareByCountDesc(a, b);
     });
   }
-  return [...authors].sort(compareByCountDesc);
+  return [...authors].sort((a, b) => comparePinned(a, b) || compareByCountDesc(a, b));
 }
 
 class AuthorOrderStore {
@@ -277,15 +304,15 @@ class AuthorOrderStore {
     return this.getPrefs(platform).mode;
   }
 
-  getSortedAuthors(clips: Clip[], platform: string): AuthorEntry[] {
+  getSortedAuthors(clips: Clip[], platform: string, pinned: readonly string[] = []): AuthorEntry[] {
     if (!platform) {
       return [];
     }
     const authors = collectPlatformAuthors(clips, platform);
     if (platform === 'all') {
-      return sortPlatformAuthors(authors);
+      return sortPlatformAuthors(authors, undefined, pinned);
     }
-    return sortPlatformAuthors(authors, this.getPrefs(platform));
+    return sortPlatformAuthors(authors, this.getPrefs(platform), pinned);
   }
 
   setMode(platform: string, mode: AuthorSortMode, currentAuthors: AuthorEntry[] = []): void {

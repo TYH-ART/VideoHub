@@ -5,12 +5,14 @@
     mdiChevronDown,
     mdiClose,
     mdiCogOutline,
+    mdiContentDuplicate,
     mdiHarddisk,
     mdiMagnify,
     mdiPlayCircleOutline,
     mdiRefresh,
   } from '@mdi/js';
   import AuthorSettings from './AuthorSettings.svelte';
+  import DuplicateTools from './DuplicateTools.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
   import VideoSourcesSettings from './VideoSourcesSettings.svelte';
   import {
@@ -27,7 +29,7 @@
   import type { HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
 
-  type SettingsGroup = 'all' | 'sources' | 'appearance' | 'playback' | 'info' | 'authors';
+  type SettingsGroup = 'all' | 'sources' | 'appearance' | 'playback' | 'info' | 'authors' | 'duplicates';
 
   interface Props {
     hub: HubModel;
@@ -40,6 +42,7 @@
   let confirmClearOpen = $state(false);
   let isClearing = $state(false);
   let authorOpen = $state(false);
+  let duplicatesOpen = $state(false);
   let infoOpen = $state(false);
 
   const DENSITY_PRESETS = [0.75, 1, 1.5, 2] as const;
@@ -51,6 +54,7 @@
     { id: 'playback', label: '播放与历史' },
     { id: 'info', label: '刷视频信息' },
     { id: 'authors', label: '作者排序' },
+    { id: 'duplicates', label: '作品查重' },
   ];
 
   const DISPLAY_INFO_FIELDS = INFO_FIELDS.filter((field) => field.key !== 'autoplay');
@@ -163,8 +167,19 @@
   );
   const isAuthorsExpanded = $derived(isSearching || activeGroup === 'authors' || authorOpen);
 
+  const showDuplicatesGroup = $derived(
+    (isSearching || activeGroup === 'all' || activeGroup === 'duplicates') &&
+      matchesKeywords('作品查重 查重 重复 视频 去重 sha256 duplicates'),
+  );
+  const isDuplicatesExpanded = $derived(isSearching || activeGroup === 'duplicates' || duplicatesOpen);
+
   const hasAnyVisibleSection = $derived(
-    showSourcesGroup || showAppearanceGroup || showPlaybackGroup || showInfoGroup || showAuthorsGroup,
+    showSourcesGroup ||
+      showAppearanceGroup ||
+      showPlaybackGroup ||
+      showInfoGroup ||
+      showAuthorsGroup ||
+      showDuplicatesGroup,
   );
 
   function selectGroup(group: SettingsGroup) {
@@ -172,6 +187,8 @@
     if (group === 'authors') {
       authorOpen = true;
       void hub.loadAuthors();
+    } else if (group === 'duplicates') {
+      duplicatesOpen = true;
     } else if (group === 'info') {
       infoOpen = true;
     }
@@ -189,6 +206,13 @@
     if (authorOpen) {
       void hub.loadAuthors();
     }
+  }
+
+  function toggleDuplicatesSection() {
+    if (activeGroup === 'duplicates') {
+      return;
+    }
+    duplicatesOpen = !duplicatesOpen;
   }
 
   function toggleInfoSection() {
@@ -669,6 +693,29 @@
         </section>
       {/if}
 
+
+      {#if showDuplicatesGroup}
+        <section aria-label="作品查重" class="overflow-hidden rounded-2xl border border-white/10 bg-[#141414]">
+          <button
+            type="button"
+            aria-expanded={isDuplicatesExpanded}
+            onclick={toggleDuplicatesSection}
+            class="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-white/[0.03] sm:px-5"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <Icon icon={mdiContentDuplicate} size="1.1rem" class="shrink-0 text-white" aria-hidden />
+              <span class="text-sm font-semibold text-zinc-100">作品查重</span>
+            </div>
+            <Icon icon={mdiChevronDown} size="1.15rem" class={chevronClass(isDuplicatesExpanded)} aria-hidden />
+          </button>
+
+          {#if isDuplicatesExpanded}
+            <div class="border-t border-white/[0.06] p-3 sm:p-4">
+              <DuplicateTools {hub} />
+            </div>
+          {/if}
+        </section>
+      {/if}
     </div>
   {/if}
 </div>

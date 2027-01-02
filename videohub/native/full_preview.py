@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from duplicates_service import DuplicatesService, MAX_DUPLICATE_IDS
 from import_service import ImportBusyError, ImportSafetyError, ImportService
 from sources_service import SourceError, SourcesService
 from upload_service import UploadError, UploadService
@@ -270,6 +271,7 @@ class PreviewServer(ThreadingHTTPServer):
         self.import_service = import_service
         self.owner = owner
         self.sources_service = sources_service
+        self.duplicates_service = DuplicatesService(import_service, sources_service=sources_service)
         if upload_service is not None:
             self.upload_service = upload_service
         else:
@@ -448,6 +450,13 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
                 return
             if method == 'POST':
                 self._handle_sources_post()
+                return
+            self._send_json(405, {'message': 'Method not allowed', 'statusCode': 405})
+            return
+
+        if req_path == '/videohub-api/duplicates':
+            if method == 'POST':
+                self._handle_duplicates_post()
                 return
             self._send_json(405, {'message': 'Method not allowed', 'statusCode': 405})
             return
@@ -710,6 +719,64 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
             return
 
         self._send_json(400, {'message': 'action must be add, scan, or remove', 'statusCode': 400})
+
+    def _handle_duplicates_post(self) -> None:
+        if not self._validate_same_origin():
+            return
+        if not self._authenticate_owner():
+            return
+
+        body = self._read_request_body(MAX_JSON_BODY_BYTES)
+        if body is None:
+            return
+        try:
+            payload = json.loads(body.decode('utf-8')) if body else {}
+        except Exception:
+            self._send_json(400, {'message': 'Invalid JSON payload', 'statusCode': 400})
+            return
+        if not isinstance(payload, dict):
+            self._send_json(400, {'message': 'JSON object payload is required', 'statusCode': 400})
+            return
+
+        raw_ids = payload.get('ids')
+        if not isinstance(raw_ids, list):
+            self._send_json(400, {'message': 'ids must be an array of strings', 'statusCode': 400})
+            return
+        if len(raw_ids) > MAX_DUPLICATE_IDS:
+            self._send_json(
+                400,
+                {'message': f'ids must contain at most {MAX_DUPLICATE_IDS} items', 'statusCode': 400},
+            )
+            return
+        if any(not isinstance(item, str) for item in raw_ids):
+            self._send_json(400, {'message': 'ids must contain only strings', 'statusCode': 400})
+            return
+
+        mode = payload.get('mode', 'hash')
+        if not isinstance(mode, str) or mode not in {'hash', 'size'}:
+            self._send_json(400, {'message': 'mode must be hash or size', 'statusCode': 400})
+            return
+
+        service = getattr(self.server, 'duplicates_service', None)
+        ephemeral = service is None
+        if ephemeral:
+            service = DuplicatesService(
+                self.server.import_service,
+                sources_service=self.server.sources_service,
+            )
+        try:
+            if mode == 'size':
+                result = service.stat_assets(raw_ids)
+            else:
+                result = service.hash_assets(raw_ids)
+        except Exception:
+            self._send_json(500, {'message': 'Duplicates operation failed', 'statusCode': 500})
+            return
+        finally:
+            if ephemeral:
+                service.close()
+
+        self._send_json(200, result)
 
     def _handle_import_get(self) -> None:
         if not self._authenticate_owner():

@@ -68,7 +68,7 @@
   }}
 />
 
-<section class="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
+<section class="mx-auto flex w-full flex-col gap-5 px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
   <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <div class="flex items-center gap-3">
       <button
@@ -83,7 +83,9 @@
       <div>
         <div class="flex items-center gap-2.5">
           <h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">历史</h1>
-          <span class="rounded-full border border-white/10 bg-[#141717] px-2.5 py-0.5 text-xs text-zinc-400 tabular-nums">
+          <span
+            class="rounded-full border border-white/10 bg-[#141717] px-2.5 py-0.5 text-xs text-zinc-400 tabular-nums"
+          >
             {totalHistoryCount} 条记录
           </span>
         </div>
@@ -121,7 +123,10 @@
         class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/12 px-3.5 py-2 text-xs font-medium text-rose-200 transition hover:border-rose-400/60 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
       >
         <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path stroke-linecap="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+          <path
+            stroke-linecap="round"
+            d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
+          />
         </svg>
         <span>清空历史</span>
       </button>
@@ -149,9 +154,15 @@
     <div
       class="flex flex-col items-center justify-center gap-4 rounded-3xl border border-white/8 bg-[#111313] px-6 py-16 text-center"
     >
-      <div class="flex size-14 items-center justify-center rounded-full border border-white/10 bg-[#171a1a] text-zinc-400">
+      <div
+        class="flex size-14 items-center justify-center rounded-full border border-white/10 bg-[#171a1a] text-zinc-400"
+      >
         <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3.5 2M4 12a8 8 0 1 0 2.34-5.66L4 8.5m0-4v4h4" />
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M12 7v5l3.5 2M4 12a8 8 0 1 0 2.34-5.66L4 8.5m0-4v4h4"
+          />
         </svg>
       </div>
       <div class="space-y-1">

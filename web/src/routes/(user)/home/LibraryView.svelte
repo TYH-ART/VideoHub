@@ -1,7 +1,20 @@
 <script lang="ts">
+  import { Route } from '#lib/route.ts';
   import { Icon } from '@immich/ui';
-  import { mdiAlertCircleOutline, mdiCheck, mdiChevronDown, mdiHeart, mdiRefresh, mdiVideoOffOutline } from '@mdi/js';
+  import {
+    mdiAlertCircleOutline,
+    mdiBookmark,
+    mdiBookmarkOutline,
+    mdiCheck,
+    mdiChevronDown,
+    mdiHeart,
+    mdiHeartOutline,
+    mdiPlaylistPlay,
+    mdiRefresh,
+    mdiVideoOffOutline,
+  } from '@mdi/js';
   import { SvelteSet } from 'svelte/reactivity';
+  import { goto } from '$app/navigation';
   import ClipCard from './ClipCard.svelte';
   import LibraryAuthorPanel from './LibraryAuthorPanel.svelte';
   import LibraryHistoryPanel from './LibraryHistoryPanel.svelte';
@@ -65,38 +78,95 @@
   });
 
   const activeSource = $derived<SourceFilter>(sourceOptions.find((option) => option.id === hub.source)?.id ?? 'all');
+  const isPlatformHome = $derived(hub.view === 'home' && hub.source !== 'all');
+  const activePlatformLabel = $derived(getSourceLabel(hub.source));
+  const isPortraitPlatform = $derived(isPlatformHome && (hub.source === 'douyin' || hub.source === 'instagram'));
   const showPlatformFilter = $derived(activeSource === 'bilibili' || activeSource === 'douyin');
+  const usePlatformFilter = $derived(isPlatformHome || showPlatformFilter);
+
+  const activeGridVars = $derived.by(() => {
+    if (!isPortraitPlatform) {
+      return gridVars;
+    }
+    const mobile = 2;
+    const sm = Math.max(3, Math.min(5, Math.round(display.columns(3))));
+    const lg = Math.max(3, Math.min(6, Math.round(display.columns(4))));
+    const xl = Math.max(3, Math.min(8, Math.round(display.columns(5))));
+    return { mobile, sm, lg, xl };
+  });
 
   $effect(() => {
-    if (!showPlatformFilter && platformFilter !== 'all') {
+    if (!usePlatformFilter && platformFilter !== 'all') {
       platformFilter = 'all';
     }
-    if (!showPlatformFilter && openDropdown === 'platform') {
+    if ((!showPlatformFilter || isPlatformHome) && openDropdown === 'platform') {
+      openDropdown = null;
+    }
+    if (isPlatformHome && openDropdown === 'source') {
       openDropdown = null;
     }
   });
 
-  const filteredClips = $derived.by(() => {
-    const matched = hub.clips.filter((clip) => {
+  $effect(() => {
+    void hub.source;
+    if (isPlatformHome) {
+      platformFilter = 'all';
+    }
+  });
+
+  const platformBaseClips = $derived.by(() => {
+    if (!isPlatformHome) {
+      return [];
+    }
+    return hub.clips.filter((clip) => {
       if (organizer.hidden(clip.id)) {
         return false;
       }
-      if (activeSource !== 'all' && clip.source !== activeSource) {
+      if (clip.source !== hub.source) {
         return false;
-      }
-      if (showPlatformFilter) {
-        if (platformFilter === 'liked' && !hub.platformLiked(clip)) {
-          return false;
-        }
-        if (platformFilter === 'saved' && !hub.platformSaved(clip)) {
-          return false;
-        }
       }
       if (preferenceFilter !== 'all' && String(hub.preference(clip)) !== preferenceFilter) {
         return false;
       }
       return matchesClipQuery(clip, hub.query, organizer.author(clip.id));
     });
+  });
+
+  const platformAllCount = $derived(platformBaseClips.length);
+  const platformLikedCount = $derived(platformBaseClips.filter((clip) => hub.platformLiked(clip)).length);
+  const platformSavedCount = $derived(platformBaseClips.filter((clip) => hub.platformSaved(clip)).length);
+
+  const filteredClips = $derived.by(() => {
+    const matched = isPlatformHome
+      ? platformBaseClips.filter((clip) => {
+          if (platformFilter === 'liked') {
+            return hub.platformLiked(clip);
+          }
+          if (platformFilter === 'saved') {
+            return hub.platformSaved(clip);
+          }
+          return true;
+        })
+      : hub.clips.filter((clip) => {
+          if (organizer.hidden(clip.id)) {
+            return false;
+          }
+          if (activeSource !== 'all' && clip.source !== activeSource) {
+            return false;
+          }
+          if (showPlatformFilter) {
+            if (platformFilter === 'liked' && !hub.platformLiked(clip)) {
+              return false;
+            }
+            if (platformFilter === 'saved' && !hub.platformSaved(clip)) {
+              return false;
+            }
+          }
+          if (preferenceFilter !== 'all' && String(hub.preference(clip)) !== preferenceFilter) {
+            return false;
+          }
+          return matchesClipQuery(clip, hub.query, organizer.author(clip.id));
+        });
     return sortClips(matched, sortBy);
   });
 
@@ -122,13 +192,15 @@
   const selectedCount = $derived(selectedClips.length);
   const allFilteredSelected = $derived(filteredClips.length > 0 && selectedCount === filteredClips.length);
   const hasActiveFilters = $derived(
-    activeSource !== 'all' ||
-      (showPlatformFilter && platformFilter !== 'all') ||
+    (!isPlatformHome && activeSource !== 'all') ||
+      (usePlatformFilter && platformFilter !== 'all') ||
       preferenceFilter !== 'all' ||
       Boolean(hub.query.trim()),
   );
 
   $effect(() => {
+    void isPlatformHome;
+    void hub.source;
     void activeSource;
     void platformFilter;
     void preferenceFilter;
@@ -241,7 +313,7 @@
     preferenceFilter = 'all';
     platformFilter = 'all';
     hub.query = '';
-    if (activeSource !== 'all') {
+    if (!isPlatformHome && activeSource !== 'all') {
       void hub.navigate('library', 'all');
     }
   }
@@ -267,47 +339,165 @@
   <LibraryAuthorPanel {hub} />
 {:else}
   <section
-    class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3 px-2.5 py-2.5 sm:gap-4 sm:px-6 sm:py-4 lg:px-8"
+    aria-label={isPlatformHome ? activePlatformLabel : undefined}
+    class="flex w-full min-w-0 flex-col gap-3 py-2 sm:gap-4"
   >
-    <div class="flex min-w-0 items-center gap-1.5 scrollbar-hidden flex-nowrap overflow-x-auto py-0.5 sm:gap-2">
-      <button
-        type="button"
-        title={currentSourceTitle}
-        aria-label={currentSourceTitle}
-        aria-expanded={openDropdown === 'source'}
-        aria-haspopup="listbox"
-        onclick={(event) => toggleDropdownMenu('source', event)}
-        class={[
-          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-          activeSource !== 'all'
-            ? 'border-white bg-white font-semibold text-black'
-            : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
-        ]}
-      >
-        {#if activeSource !== 'all'}
-          <LibrarySourceIcon source={activeSource} active class="size-3.5 sm:size-4" />
-        {:else}
-          <span>来源</span>
-        {/if}
-        <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
-      </button>
+    <div
+      class={[
+        'flex min-w-0 items-center gap-1.5 py-0.5 sm:gap-2',
+        isPlatformHome ? 'flex-wrap' : 'scrollbar-hidden flex-nowrap overflow-x-auto',
+      ]}
+    >
+      {#if isPlatformHome}
+        <div
+          role="tablist"
+          aria-label={`${activePlatformLabel}分类筛选`}
+          class="flex flex-wrap items-center gap-1.5 sm:gap-2"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={platformFilter === 'all'}
+            onclick={() => {
+              platformFilter = 'all';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              platformFilter === 'all'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <span>全部</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                platformFilter === 'all' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {platformAllCount}
+            </span>
+          </button>
 
-      {#if showPlatformFilter}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={platformFilter === 'liked'}
+            title="包含平台导入点赞与本地点赞标记"
+            onclick={() => {
+              platformFilter = 'liked';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              platformFilter === 'liked'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <Icon
+              icon={platformFilter === 'liked' ? mdiHeart : mdiHeartOutline}
+              size="0.95rem"
+              class={platformFilter === 'liked' ? 'text-black' : 'text-zinc-300'}
+              aria-hidden
+            />
+            <span>点赞</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                platformFilter === 'liked' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {platformLikedCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={platformFilter === 'saved'}
+            title="包含平台导入收藏与本地默认收藏"
+            onclick={() => {
+              platformFilter = 'saved';
+            }}
+            class={[
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              platformFilter === 'saved'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <Icon
+              icon={platformFilter === 'saved' ? mdiBookmark : mdiBookmarkOutline}
+              size="0.95rem"
+              class={platformFilter === 'saved' ? 'text-black' : 'text-zinc-300'}
+              aria-hidden
+            />
+            <span>收藏</span>
+            <span
+              class={[
+                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
+                platformFilter === 'saved' ? 'bg-black/15 text-black' : 'bg-white/10 text-zinc-400',
+              ]}
+            >
+              {platformSavedCount}
+            </span>
+          </button>
+        </div>
+
+        {#if hub.source === 'douyin' && filteredClips.length > 0}
+          <a
+            href={Route.videohub()}
+            onclick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              void goto(Route.videohub(), { state: { hubBack: true } });
+            }}
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[#141717] px-2.5 py-1 text-xs font-medium whitespace-nowrap text-zinc-200 transition hover:border-white/25 hover:text-white sm:px-3.5 sm:py-1.5 sm:text-sm"
+          >
+            <Icon icon={mdiPlaylistPlay} size="1rem" aria-hidden />
+            <span>连续播放</span>
+          </a>
+        {/if}
+      {:else}
         <button
           type="button"
-          aria-expanded={openDropdown === 'platform'}
+          title={currentSourceTitle}
+          aria-label={currentSourceTitle}
+          aria-expanded={openDropdown === 'source'}
           aria-haspopup="listbox"
-          onclick={(event) => toggleDropdownMenu('platform', event)}
+          onclick={(event) => toggleDropdownMenu('source', event)}
           class={[
             'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
-            platformFilter !== 'all'
+            activeSource !== 'all'
               ? 'border-white bg-white font-semibold text-black'
               : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
           ]}
         >
-          <span>{currentPlatformLabel}</span>
+          {#if activeSource !== 'all'}
+            <LibrarySourceIcon source={activeSource} active class="size-3.5 sm:size-4" />
+          {:else}
+            <span>来源</span>
+          {/if}
           <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
         </button>
+
+        {#if showPlatformFilter}
+          <button
+            type="button"
+            aria-expanded={openDropdown === 'platform'}
+            aria-haspopup="listbox"
+            onclick={(event) => toggleDropdownMenu('platform', event)}
+            class={[
+              'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition sm:px-3.5 sm:py-1.5 sm:text-sm',
+              platformFilter !== 'all'
+                ? 'border-white bg-white font-semibold text-black'
+                : 'border-white/10 bg-[#141717] font-medium text-zinc-200 hover:border-white/25 hover:text-white',
+            ]}
+          >
+            <span>{currentPlatformLabel}</span>
+            <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
+          </button>
+        {/if}
       {/if}
 
       <button
@@ -333,7 +523,7 @@
         <Icon icon={mdiChevronDown} size="0.95rem" aria-hidden />
       </button>
 
-      <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+      <div class={['ml-auto flex items-center gap-1.5 sm:gap-2', isPlatformHome ? 'flex-wrap' : 'shrink-0']}>
         <button
           type="button"
           aria-expanded={openDropdown === 'sort'}
@@ -524,17 +714,22 @@
       </div>
     {/if}
 
-    {#if hub.loading && hub.clips.length === 0}
+    {#if (isPlatformHome && hub.assembling) || (hub.loading && hub.clips.length === 0)}
       <div
         class="hub-dynamic-grid grid gap-2.5 sm:gap-4"
-        style:--grid-cols-mobile={gridVars.mobile}
-        style:--grid-cols-sm={gridVars.sm}
-        style:--grid-cols-lg={gridVars.lg}
-        style:--grid-cols-xl={gridVars.xl}
+        style:--grid-cols-mobile={activeGridVars.mobile}
+        style:--grid-cols-sm={activeGridVars.sm}
+        style:--grid-cols-lg={activeGridVars.lg}
+        style:--grid-cols-xl={activeGridVars.xl}
       >
         {#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as skeletonId (skeletonId)}
           <div class="flex flex-col gap-2">
-            <div class="aspect-video w-full animate-pulse rounded-xl bg-[#161919] sm:rounded-2xl"></div>
+            <div
+              class={[
+                'w-full animate-pulse rounded-xl bg-[#161919] sm:rounded-2xl',
+                isPortraitPlatform ? 'aspect-[9/14]' : 'aspect-video',
+              ]}
+            ></div>
             <div class="flex items-center gap-2">
               <div class="size-7 shrink-0 animate-pulse rounded-full bg-[#161919] sm:size-8"></div>
               <div class="flex flex-1 flex-col gap-1.5">
@@ -593,15 +788,15 @@
     {:else if viewMode === 'grid'}
       <div
         class="hub-dynamic-grid grid gap-2.5 sm:gap-4"
-        style:--grid-cols-mobile={gridVars.mobile}
-        style:--grid-cols-sm={gridVars.sm}
-        style:--grid-cols-lg={gridVars.lg}
-        style:--grid-cols-xl={gridVars.xl}
+        style:--grid-cols-mobile={activeGridVars.mobile}
+        style:--grid-cols-sm={activeGridVars.sm}
+        style:--grid-cols-lg={activeGridVars.lg}
+        style:--grid-cols-xl={activeGridVars.xl}
       >
         {#each visibleClips as clip (clip.id)}
           {#if isBatchMode}
             <div class="relative rounded-2xl">
-              <ClipCard {hub} {clip} />
+              <ClipCard {hub} {clip} portrait={isPortraitPlatform} />
               <button
                 type="button"
                 aria-label={selectedIds.has(clip.id) ? `取消选择 ${clip.title}` : `选择 ${clip.title}`}
@@ -627,7 +822,7 @@
               </button>
             </div>
           {:else}
-            <ClipCard {hub} {clip} />
+            <ClipCard {hub} {clip} portrait={isPortraitPlatform} />
           {/if}
         {/each}
       </div>

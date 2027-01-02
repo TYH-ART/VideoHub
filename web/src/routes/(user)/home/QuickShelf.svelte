@@ -1,7 +1,7 @@
 <script lang="ts">
   import { clickOutside } from '#lib/actions/click-outside.ts';
   import { Icon } from '@immich/ui';
-  import { mdiChevronRight, mdiPlayCircleOutline } from '@mdi/js';
+  import { mdiPlayCircleOutline } from '@mdi/js';
   import { getClipCoverUrl } from './ClipCard.svelte';
   import { artwork } from './artwork.svelte.ts';
   import { folders } from './folders.svelte.ts';
@@ -106,13 +106,6 @@
             {hub.loading ? '正在加载…' : history ? '还没有观看记录' : '这个收藏夹还是空的'}
           </p>{/each}
       </div>
-      <button
-        type="button"
-        class="flex items-center justify-center gap-1 border-t border-white/10 py-3 text-xs text-zinc-300 hover:text-white"
-        onclick={visit}
-      >
-        {history ? '查看全部历史' : '查看完整收藏夹'}<Icon icon={mdiChevronRight} size="1rem" aria-hidden />
-      </button>
     </div>
   </div>
 </section>

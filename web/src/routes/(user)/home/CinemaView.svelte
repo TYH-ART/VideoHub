@@ -4,7 +4,6 @@
     mdiAlertCircleOutline,
     mdiCheck,
     mdiChevronDown,
-    mdiChevronRight,
     mdiClose,
     mdiCloudDownloadOutline,
     mdiFilmstrip,
@@ -85,10 +84,7 @@
   const library = $derived(buildCinemaLibrary(cinemaClips, hub.history, { organizer, display, artwork }));
   const effectiveQuery = $derived([hub.query.trim(), localQuery.trim()].filter(Boolean).join(' '));
   const isOverviewMode = $derived(
-    activeTab === 'all' &&
-      localFilter === 'all' &&
-      sortBy === 'recent-added' &&
-      effectiveQuery.length === 0,
+    activeTab === 'all' && localFilter === 'all' && sortBy === 'recent-added' && effectiveQuery.length === 0,
   );
 
   const filteredEntries = $derived(
@@ -126,9 +122,7 @@
     series: library.series.length,
   });
 
-  const currentSortLabel = $derived(
-    SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最近添加',
-  );
+  const currentSortLabel = $derived(SORT_OPTIONS.find((option) => option.id === sortBy)?.label ?? '最近添加');
 
   const spotlight = $derived.by(() => {
     const topContinue = library.continueWatching[0] ?? null;
@@ -251,10 +245,7 @@
     }
   }
 
-  function findContinueItem(
-    items: CinemaContinueItem[] | undefined,
-    entryId: string,
-  ): CinemaContinueItem | undefined {
+  function findContinueItem(items: CinemaContinueItem[] | undefined, entryId: string): CinemaContinueItem | undefined {
     return items?.find((item) => item.id === entryId);
   }
 </script>
@@ -274,7 +265,6 @@
   heading: string,
   entries: CinemaEntry[],
   options: {
-    tabTarget?: CinemaTab;
     showCategoryBadge?: boolean;
     continueItems?: CinemaContinueItem[];
   },
@@ -287,17 +277,6 @@
           {entries.length}
         </span>
       </div>
-
-      {#if options.tabTarget}
-        <button
-          type="button"
-          onclick={() => (activeTab = options.tabTarget!)}
-          class="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 transition hover:text-white sm:text-sm"
-        >
-          <span>查看全部</span>
-          <Icon icon={mdiChevronRight} size="1rem" aria-hidden />
-        </button>
-      {/if}
     </div>
 
     <div
@@ -320,14 +299,14 @@
   </section>
 {/snippet}
 
-<section
-  class="mx-auto flex w-full max-w-[1520px] min-w-0 flex-col gap-5 px-2.5 py-3 sm:gap-6 sm:px-6 sm:py-5 lg:px-8"
->
+<section class="mx-auto flex w-full min-w-0 flex-col gap-5 px-2.5 py-3 sm:gap-6 sm:px-6 sm:py-5 lg:px-8">
   <header class="flex flex-col gap-3.5 border-b border-white/[0.07] pb-4">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex flex-wrap items-center gap-2.5">
         <h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">影视</h1>
-        <span class="rounded-full border border-white/12 bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
+        <span
+          class="rounded-full border border-white/12 bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400"
+        >
           独立影视目录
         </span>
         {#if library.allEntries.length > 0}
@@ -573,7 +552,9 @@
 
           <div class="flex min-w-0 flex-1 flex-col gap-2 sm:gap-2.5">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="rounded-full border border-white/20 bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+              <span
+                class="rounded-full border border-white/20 bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-white"
+              >
                 {spotlightMeta.continueItem ? '继续观看' : getCinemaCategoryLabel(spotlightMeta.category)}
               </span>
               {#if spotlightMeta.infoLine}
@@ -581,7 +562,9 @@
               {/if}
             </div>
 
-            <h2 class="line-clamp-2 text-lg/tight font-bold tracking-tight text-white sm:text-2xl/tight md:text-3xl/tight">
+            <h2
+              class="line-clamp-2 text-lg/tight font-bold tracking-tight text-white sm:text-2xl/tight md:text-3xl/tight"
+            >
               {spotlightMeta.title}
             </h2>
 
@@ -656,7 +639,7 @@
       {@render shelfRow(
         '电影',
         library.movies.slice(0, 18).map((item): CinemaEntry => ({ kind: 'single', item })),
-        { tabTarget: 'movie' },
+        {},
       )}
     {/if}
 
@@ -664,7 +647,7 @@
       {@render shelfRow(
         '剧集',
         library.series.slice(0, 18).map((series): CinemaEntry => ({ kind: 'series', series })),
-        { tabTarget: 'series' },
+        {},
       )}
     {/if}
   {:else}
@@ -689,7 +672,9 @@
       <div
         class="flex flex-col items-center justify-center gap-4 rounded-3xl border border-white/10 bg-zinc-950 px-6 py-16 text-center"
       >
-        <div class="flex size-12 items-center justify-center rounded-full border border-white/12 bg-zinc-900 text-zinc-300">
+        <div
+          class="flex size-12 items-center justify-center rounded-full border border-white/12 bg-zinc-900 text-zinc-300"
+        >
           <Icon icon={mdiFilmstrip} size="1.5rem" aria-hidden />
         </div>
         <div class="space-y-1">

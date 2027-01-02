@@ -14,6 +14,7 @@
   import QuickShelf from './QuickShelf.svelte';
   import { display } from './display.svelte.ts';
   import type { HubModel } from './model.svelte.ts';
+  import { navHop } from './nav-motion.ts';
 
   let { hub, section }: { hub: HubModel; section: 'left' | 'right' | 'mobile' } = $props();
   const links = [
@@ -63,6 +64,7 @@
     >
       <a
         class="nav-item"
+        use:navHop
         href={entry.id === 'feed'
           ? Route.videohub()
           : entry.id === 'home'
@@ -90,10 +92,12 @@
           hub.navigate(entry.id);
         }}
       >
-        {#if display.navMode !== 'text'}<span class="glyph">
+        {#if display.navMode !== 'text'}<span class="glyph" data-nav-hop>
             <Icon icon={entry.icon} size="1.28rem" aria-hidden />
           </span>{/if}
-        {#if display.navMode !== 'icon'}<span>{entry.label}</span>{/if}
+        {#if display.navMode !== 'icon'}<span data-nav-hop={display.navMode === 'text' ? '' : undefined}>
+            {entry.label}
+          </span>{/if}
       </a>
       {#if section === 'right' && open === entry.id}
         <QuickShelf {hub} history={entry.id === 'history'} {close} />
@@ -155,24 +159,6 @@
     }
     .mobile-nav {
       display: none;
-    }
-  }
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .nav-item:hover .glyph,
-    [data-mode='text'] .nav-item:hover span {
-      animation: hop 0.38s ease-out;
-    }
-  }
-  @keyframes hop {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    38% {
-      transform: translateY(-5px);
-    }
-    72% {
-      transform: translateY(1px);
     }
   }
 </style>

@@ -303,9 +303,7 @@
   }}
 />
 
-<section
-  class="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-3.5 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:px-8"
->
+<section class="mx-auto flex w-full min-w-0 flex-col gap-3.5 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:px-8">
   {#if !hub.author}
     <div class="flex min-w-0 items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2 scrollbar-hidden flex-nowrap overflow-x-auto">
@@ -771,7 +769,7 @@
               onclick={() => void hub.navigate('author', 'all', hub.author)}
               class="rounded-full border border-white/15 bg-white/8 px-4 py-2 text-xs font-medium text-white"
             >
-              查看全部平台
+              清除平台筛选
             </button>
           {/if}
           {#if watchFilter !== 'all'}
@@ -780,7 +778,7 @@
               onclick={() => (watchFilter = 'all')}
               class="rounded-full border border-white/15 bg-white/8 px-4 py-2 text-xs font-medium text-white"
             >
-              查看全部视频
+              清除观看筛选
             </button>
           {/if}
           {#if hub.query.trim()}

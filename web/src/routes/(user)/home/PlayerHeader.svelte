@@ -35,7 +35,6 @@
     isDouyin: boolean;
     hasCustomCover?: boolean;
     capturingCover?: boolean;
-    onHome: () => void;
     onClose: () => void;
     onStep: (direction: 'next' | 'prev') => void;
     onJumpAuthor: (author: string) => void;
@@ -56,7 +55,6 @@
     isDouyin,
     hasCustomCover = false,
     capturingCover = false,
-    onHome,
     onClose,
     onStep,
     onJumpAuthor,
@@ -84,7 +82,7 @@
   class="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#09090b]/92 pr-3 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl sm:gap-3 sm:pr-5"
 >
   <div class="flex min-w-0 items-center gap-2">
-    <HubMark testId="player-close" action={onHome} />
+    <HubMark testId="player-close" label="退出播放" action={onClose} />
 
     <span
       data-testid="player-source-badge"

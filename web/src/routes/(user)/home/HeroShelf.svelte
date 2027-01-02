@@ -6,14 +6,9 @@
   import { Icon } from '@immich/ui';
   import {
     mdiAlertCircleOutline,
-    mdiBookmark,
-    mdiBookmarkOutline,
     mdiChevronLeft,
     mdiChevronRight,
-    mdiHeart,
-    mdiHeartOutline,
     mdiImageMultipleOutline,
-    mdiInformationOutline,
     mdiPlay,
     mdiPlayCircleOutline,
     mdiPlaylistPlay,
@@ -22,6 +17,7 @@
     mdiVideoOffOutline,
   } from '@mdi/js';
   import { untrack } from 'svelte';
+  import { goto } from '$app/navigation';
   import ClipCard, {
     getClipCoverUrl,
     getClipGradientStyle,
@@ -34,6 +30,13 @@
   import PlatformIcon from './PlatformIcon.svelte';
   import { artwork } from './artwork.svelte.ts';
   import { display } from './display.svelte.ts';
+  import {
+    normalizeHeroAuthor,
+    rankHeroClips,
+    readHeroHistory,
+    recordHeroHistory,
+    writeHeroHistory,
+  } from './hero-ranking.ts';
   import { getSourceLabel } from './library-helpers.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
   import { organizer } from './organizer.svelte.ts';
@@ -41,8 +44,6 @@
   interface Props {
     hub: HubModel;
   }
-
-  type PlatformFilter = 'all' | 'liked' | 'saved';
 
   let { hub }: Props = $props();
 
@@ -52,19 +53,24 @@
     if (!ranking.has(id)) ranking.set(id, Math.random());
     return ranking.get(id)!;
   }
-  let previous = '';
-  const lastKey = 'videohub:lastHero';
-  try {
-    previous = sessionStorage.getItem(lastKey) ?? '';
-  } catch {}
+  function getHeroStorage(): Storage | null {
+    try {
+      return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    } catch {
+      return null;
+    }
+  }
+  function createHeroSeed(): number {
+    return Math.floor(Math.random() * 0x100000000);
+  }
+  const heroVisitSeed = createHeroSeed();
+  const heroVisitHistory = readHeroHistory(getHeroStorage());
+  let lastHeroRecordKey = '';
   let heroIndex = $state(0);
   let heroCustomFailed = $state(false);
   let heroPreviewFailed = $state(false);
   let heroFallbackFailed = $state(false);
   let detectedHeroPortrait = $state<boolean | null>(null);
-  let platformFilter = $state<PlatformFilter>('all');
-  let loadedBatches = $state(1);
-  let loadMoreSentinel = $state<HTMLElement | undefined>(undefined);
 
   const PLATFORM_SECTIONS = [
     { id: 'bilibili', label: '哔哩哔哩', portrait: false },
@@ -143,8 +149,6 @@
   const landscapeLgCols = $derived(Math.min(4, landscapeCols));
   const portraitMdCols = $derived(Math.min(4, portraitCols));
   const portraitLgCols = $derived(Math.min(5, portraitCols));
-  const batchSize = $derived(Math.max(12, Math.round(display.batch || 72)));
-  const visibleLimit = $derived(loadedBatches * batchSize);
 
   const visibleClips = $derived(hub.clips.filter((clip) => !organizer.hidden(clip.id)));
 
@@ -169,27 +173,31 @@
   });
 
   const heroClips = $derived.by(() => {
-    if (searchableClips.length === 0) {
+    const sourceClips = normalizedTerms.length === 0 ? visibleClips : searchableClips;
+    if (sourceClips.length === 0 || hub.assembling) {
       return [] as Clip[];
     }
-
-    if (hub.assembling) return [];
     const history = untrack(() => hub.history);
-    const scored = searchableClips.map((clip) => ({
-      clip,
-      score:
-        (hasEffectiveCover(clip) && !isLikelyBlackCover(clip) ? 12 : 0) +
-        (display.preferUnseen && !history[clip.id]?.time ? 6 : 0) +
-        (isPortraitClip(clip) ? 0 : 3) +
-        hub.preference(clip) +
-        Number(hub.pinned.includes(resolveAuthor(clip))) +
-        (shuffle ? rank(clip.id) * 3 : 0),
-    }));
-    scored.sort((a, b) => b.score - a.score);
-    if (shuffle && scored.length > 1 && scored[0].clip.id === previous) {
-      [scored[0], scored[1]] = [scored[1], scored[0]];
-    }
-    return scored.slice(0, 5).map((entry) => entry.clip);
+    const candidates = sourceClips.map((clip) => {
+      const author = resolveAuthor(clip);
+      return {
+        item: clip,
+        id: clip.id,
+        author,
+        hasGoodCover: hasEffectiveCover(clip) && !isLikelyBlackCover(clip),
+        unseen: !history[clip.id]?.time,
+        portrait: isPortraitClip(clip),
+        preference: hub.preference(clip),
+        pinned: hub.pinned.includes(author),
+      };
+    });
+    return rankHeroClips(candidates, {
+      limit: 5,
+      preferUnseen: display.preferUnseen,
+      shuffle: display.shuffleHome,
+      seed: heroVisitSeed,
+      recent: heroVisitHistory,
+    });
   });
 
   const safeHeroIndex = $derived(heroClips.length > 0 ? heroIndex % heroClips.length : 0);
@@ -294,69 +302,25 @@
     });
   });
 
-  const singlePlatformClips = $derived(
-    hub.source === 'all' ? [] : searchableClips.filter((clip) => clip.source === hub.source),
-  );
-  const platformLikedClips = $derived(singlePlatformClips.filter((clip) => hub.platformLiked(clip)));
-  const platformSavedClips = $derived(singlePlatformClips.filter((clip) => hub.platformSaved(clip)));
-  const filteredSinglePlatformClips = $derived.by(() => {
-    if (platformFilter === 'liked') {
-      return platformLikedClips;
-    }
-    if (platformFilter === 'saved') {
-      return platformSavedClips;
-    }
-    return singlePlatformClips;
-  });
-  const visibleSinglePlatformClips = $derived(filteredSinglePlatformClips.slice(0, visibleLimit));
-  const hasMoreSinglePlatform = $derived(visibleLimit < filteredSinglePlatformClips.length);
-  const activePlatformLabel = $derived(getSourceLabel(hub.source));
-  const isPortraitPlatform = $derived(hub.source === 'douyin' || hub.source === 'instagram');
-
   $effect(() => {
-    void hub.source;
-    platformFilter = 'all';
-    heroIndex = 0;
-  });
-
-  $effect(() => {
-    void hub.source;
-    void hub.query;
-    void platformFilter;
-    loadedBatches = 1;
-  });
-
-  function loadMoreSinglePlatform() {
-    if (!hasMoreSinglePlatform) {
+    if (hub.assembling || hub.loading || hub.query || hub.source !== 'all') {
       return;
     }
-    loadedBatches += 1;
-  }
-
-  $effect(() => {
-    const sentinel = loadMoreSentinel;
-    if (!sentinel || !hasMoreSinglePlatform || typeof IntersectionObserver === 'undefined') {
+    const leadHero = heroClips[0];
+    if (!leadHero) {
       return;
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          loadMoreSinglePlatform();
-        }
-      },
-      { rootMargin: '320px 0px' },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  });
-
-  $effect(() => {
-    const id = currentHero?.id;
-    if (id && !hub.query && hub.source === 'all') {
-      try {
-        sessionStorage.setItem(lastKey, id);
-      } catch {}
+    const author = resolveAuthor(leadHero);
+    const recordKey = `${leadHero.id}:${normalizeHeroAuthor(author)}`;
+    if (recordKey === lastHeroRecordKey) {
+      return;
     }
+    lastHeroRecordKey = recordKey;
+    const nextHistory = recordHeroHistory(heroVisitHistory, {
+      clipId: leadHero.id,
+      author,
+    });
+    writeHeroHistory(getHeroStorage(), nextHistory);
   });
 
   $effect(() => {
@@ -481,7 +445,7 @@
         </button>
       </div>
     </div>
-  {:else if hub.source === 'all'}
+  {:else}
     {#if searchableClips.length === 0}
       <div
         class="flex min-h-72 items-center justify-center rounded-2xl border border-white/8 bg-zinc-900/50 p-6 text-center"
@@ -689,7 +653,11 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <PlatformIcon source={section.id} sizeClass="size-5 sm:size-[22px]" />
-              <h2 class="text-base font-semibold tracking-tight text-white sm:text-lg">{section.label}</h2>
+              <h2 class="text-base font-semibold tracking-tight text-white sm:text-lg">
+                <button type="button" class="hover:text-sky-300" onclick={() => hub.navigate('home', section.id)}>
+                  {section.label}
+                </button>
+              </h2>
               <span class="rounded-full bg-white/8 px-2 py-0.5 text-[11px] font-medium text-zinc-400 tabular-nums">
                 {section.clips.length}
               </span>
@@ -699,21 +667,17 @@
               {#if section.id === 'douyin'}
                 <a
                   href={Route.videohub()}
+                  onclick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    void goto(Route.videohub(), { state: { hubBack: true } });
+                  }}
                   class="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/6 px-3 py-1 text-xs font-medium text-zinc-100 transition hover:border-white/35 hover:bg-white/14 hover:text-white"
                 >
                   <Icon icon={mdiPlaylistPlay} size="1rem" aria-hidden />
                   <span>连续播放</span>
                 </a>
               {/if}
-
-              <button
-                type="button"
-                onclick={() => hub.navigate('library', section.id)}
-                class="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 transition hover:text-white sm:text-sm"
-              >
-                <span>查看全部</span>
-                <Icon icon={mdiChevronRight} size="1rem" aria-hidden />
-              </button>
             </div>
           </div>
 
@@ -730,250 +694,6 @@
         </section>
       {/each}
     {/if}
-  {:else}
-    <section aria-label={activePlatformLabel} class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div
-          role="tablist"
-          aria-label={`${activePlatformLabel}分类筛选`}
-          class="flex scrollbar-hidden items-center gap-2 overflow-x-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={platformFilter === 'all'}
-            onclick={() => {
-              platformFilter = 'all';
-            }}
-            class={[
-              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs whitespace-nowrap transition sm:text-sm',
-              platformFilter === 'all'
-                ? 'border-white bg-white font-semibold text-zinc-950'
-                : 'border-white/10 bg-white/6 font-medium text-zinc-300 hover:border-white/25 hover:bg-white/12 hover:text-white',
-            ]}
-          >
-            <span>全部</span>
-            <span
-              class={[
-                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-                platformFilter === 'all' ? 'bg-black/15 text-zinc-950' : 'bg-white/10 text-zinc-400',
-              ]}
-            >
-              {singlePlatformClips.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={platformFilter === 'liked'}
-            title="包含平台导入点赞与本地点赞标记"
-            onclick={() => {
-              platformFilter = 'liked';
-            }}
-            class={[
-              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs whitespace-nowrap transition sm:text-sm',
-              platformFilter === 'liked'
-                ? 'border-white bg-white font-semibold text-zinc-950'
-                : 'border-white/10 bg-white/6 font-medium text-zinc-300 hover:border-white/25 hover:bg-white/12 hover:text-white',
-            ]}
-          >
-            <Icon
-              icon={platformFilter === 'liked' ? mdiHeart : mdiHeartOutline}
-              size="0.95rem"
-              class={platformFilter === 'liked' ? 'text-zinc-950' : 'text-zinc-300'}
-              aria-hidden
-            />
-            <span>点赞</span>
-            <span
-              class={[
-                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-                platformFilter === 'liked' ? 'bg-black/15 text-zinc-950' : 'bg-white/10 text-zinc-400',
-              ]}
-            >
-              {platformLikedClips.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={platformFilter === 'saved'}
-            title="包含平台导入收藏与本地默认收藏"
-            onclick={() => {
-              platformFilter = 'saved';
-            }}
-            class={[
-              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs whitespace-nowrap transition sm:text-sm',
-              platformFilter === 'saved'
-                ? 'border-white bg-white font-semibold text-zinc-950'
-                : 'border-white/10 bg-white/6 font-medium text-zinc-300 hover:border-white/25 hover:bg-white/12 hover:text-white',
-            ]}
-          >
-            <Icon
-              icon={platformFilter === 'saved' ? mdiBookmark : mdiBookmarkOutline}
-              size="0.95rem"
-              class={platformFilter === 'saved' ? 'text-zinc-950' : 'text-zinc-300'}
-              aria-hidden
-            />
-            <span>收藏</span>
-            <span
-              class={[
-                'rounded-full px-1.5 text-[11px]/4 tabular-nums',
-                platformFilter === 'saved' ? 'bg-black/15 text-zinc-950' : 'bg-white/10 text-zinc-400',
-              ]}
-            >
-              {platformSavedClips.length}
-            </span>
-          </button>
-        </div>
-
-        <div class="flex items-center gap-3">
-          {#if hub.source === 'douyin' && filteredSinglePlatformClips.length > 0}
-            <a
-              href={Route.videohub()}
-              class="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/6 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition hover:border-white/35 hover:bg-white/14 hover:text-white"
-            >
-              <Icon icon={mdiPlaylistPlay} size="1rem" aria-hidden />
-              <span>连续播放</span>
-            </a>
-          {/if}
-
-          <button
-            type="button"
-            onclick={() => hub.navigate('library', hub.source)}
-            class="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 transition hover:text-white sm:text-sm"
-          >
-            <span>查看全部</span>
-            <Icon icon={mdiChevronRight} size="1rem" aria-hidden />
-          </button>
-        </div>
-      </div>
-
-      {#if platformFilter !== 'all'}
-        <div
-          class="flex items-center gap-2 rounded-xl border border-white/8 bg-white/4 px-3 py-2 text-xs text-zinc-300"
-        >
-          <Icon icon={mdiInformationOutline} size="0.95rem" class="shrink-0 text-zinc-200" aria-hidden />
-          <span>
-            {platformFilter === 'liked'
-              ? '当前「点赞」筛选包含平台导入点赞记录与本地点赞，导入记录不会自动转为个人喜好或默认收藏。'
-              : '当前「收藏」筛选包含平台导入收藏记录与本地默认收藏，导入记录不会自动转为个人喜好或默认收藏。'}
-          </span>
-        </div>
-      {/if}
-
-      {#if filteredSinglePlatformClips.length > 0}
-        <div
-          class={isPortraitPlatform ? 'shelf-grid shelf-grid-portrait' : 'shelf-grid shelf-grid-landscape'}
-          style:--cols-md={isPortraitPlatform ? portraitMdCols : landscapeMdCols}
-          style:--cols-lg={isPortraitPlatform ? portraitLgCols : landscapeLgCols}
-          style:--cols-xl={isPortraitPlatform ? portraitCols : landscapeCols}
-        >
-          {#each visibleSinglePlatformClips as clip (clip.id)}
-            <ClipCard {hub} {clip} portrait={isPortraitPlatform} />
-          {/each}
-        </div>
-
-        {#if hasMoreSinglePlatform}
-          <div bind:this={loadMoreSentinel} class="flex items-center justify-center pt-3 pb-1">
-            <button
-              type="button"
-              onclick={loadMoreSinglePlatform}
-              class="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/6 px-5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/35 hover:bg-white/12 hover:text-white sm:text-sm"
-            >
-              <span>加载更多</span>
-              <span class="text-zinc-400 tabular-nums">
-                ({visibleSinglePlatformClips.length} / {filteredSinglePlatformClips.length})
-              </span>
-            </button>
-          </div>
-        {/if}
-      {:else if singlePlatformClips.length > 0}
-        <div
-          class="flex min-h-64 items-center justify-center rounded-2xl border border-white/8 bg-zinc-900/45 p-6 text-center"
-        >
-          <div class="flex max-w-sm flex-col items-center gap-3.5">
-            <div class="flex size-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
-              <Icon
-                icon={platformFilter === 'liked' ? mdiHeartOutline : mdiBookmarkOutline}
-                size="1.5rem"
-                class="text-zinc-200"
-                aria-hidden
-              />
-            </div>
-            <div class="space-y-1">
-              <h3 class="text-base font-semibold text-white">
-                暂无{activePlatformLabel}{platformFilter === 'liked' ? '点赞' : '收藏'}视频
-              </h3>
-              <p class="text-sm text-zinc-400">
-                {platformFilter === 'liked'
-                  ? '此处会聚合展示平台导入点赞与本地点赞标记，暂未发现相关视频'
-                  : '此处会聚合展示平台导入收藏与本地默认收藏，暂未发现相关视频'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onclick={() => {
-                platformFilter = 'all';
-              }}
-              class="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
-            >
-              查看全部 ({singlePlatformClips.length})
-            </button>
-          </div>
-        </div>
-      {:else}
-        <div
-          class="flex min-h-72 items-center justify-center rounded-2xl border border-white/8 bg-zinc-900/45 p-6 text-center"
-        >
-          <div class="flex max-w-sm flex-col items-center gap-3.5">
-            <div class="flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
-              <PlatformIcon source={hub.source} sizeClass="size-7" />
-            </div>
-            <div class="space-y-1">
-              <h3 class="text-base font-semibold text-white">
-                {hub.query.trim()
-                  ? `在${activePlatformLabel}中未找到匹配「${hub.query.trim()}」的视频`
-                  : `暂无${activePlatformLabel}视频`}
-              </h3>
-              <p class="text-sm text-zinc-400">
-                {hub.query.trim()
-                  ? '可以尝试修改搜索关键词，或返回首页视图浏览全部内容'
-                  : `当前媒体库暂无${activePlatformLabel}来源视频，导入同步后将在此展示`}
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center justify-center gap-2.5">
-              {#if hub.query.trim()}
-                <button
-                  type="button"
-                  onclick={() => {
-                    hub.query = '';
-                  }}
-                  class="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
-                >
-                  清空搜索
-                </button>
-              {/if}
-              <button
-                type="button"
-                onclick={() => hub.navigate('home')}
-                class="rounded-full border border-white/14 bg-white/8 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-white/16"
-              >
-                返回首页
-              </button>
-              <button
-                type="button"
-                onclick={() => hub.navigate('library', hub.source)}
-                class="rounded-full border border-white/10 bg-transparent px-4 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/8 hover:text-white"
-              >
-                前往视频库
-              </button>
-            </div>
-          </div>
-        </div>
-      {/if}
-    </section>
   {/if}
 </div>
 

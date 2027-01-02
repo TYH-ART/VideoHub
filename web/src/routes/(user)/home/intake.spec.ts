@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-svelte';
 import HeroShelf from './HeroShelf.svelte';
 import { planDouyin } from './douyin-plan.ts';
 import { folderAuthor, saveRules } from './folder-rules.svelte.ts';
+import { HERO_HISTORY_STORAGE_KEY, readHeroHistory } from './hero-ranking.ts';
 import { HubModel } from './model.svelte.ts';
 
 test('deduplicates across the library and input without losing integer precision', () => {
@@ -44,10 +45,11 @@ test('keeps a stable hero while recording progress and rotates on refresh', asyn
     url: '',
     asset: factory.asset({ id, originalPath: '/videohub/test/' + id + '.mp4' }),
   }));
-  const key = 'videohub:lastHero';
+  const key = HERO_HISTORY_STORAGE_KEY;
+  const leadId = () => readHeroHistory(sessionStorage)[0]?.clipId;
   const view = await render(HeroShelf, { hub });
   await tick();
-  const first = sessionStorage.getItem(key);
+  const first = leadId();
   expect(first).toBeTruthy();
   hub.record(
     hub.clips.find((c) => c.id === first)!,
@@ -55,11 +57,11 @@ test('keeps a stable hero while recording progress and rotates on refresh', asyn
     100,
   );
   await tick();
-  expect(sessionStorage.getItem(key)).toBe(first);
+  expect(leadId()).toBe(first);
   await view.unmount();
   await render(HeroShelf, { hub });
   await tick();
-  expect(sessionStorage.getItem(key)).not.toBe(first);
+  expect(leadId()).not.toBe(first);
   sessionStorage.removeItem(key);
   hub.destroy();
 });

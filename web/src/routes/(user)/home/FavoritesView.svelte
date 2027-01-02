@@ -387,7 +387,7 @@
   }}
 />
 
-<section class="mx-auto flex w-full max-w-[1480px] min-w-0 flex-col gap-3 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:px-8">
+<section class="mx-auto flex w-full min-w-0 flex-col gap-3 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:px-8">
   <div
     role="group"
     aria-label="收藏夹列表"

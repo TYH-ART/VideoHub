@@ -635,7 +635,15 @@ export class HubModel {
 
   back(): void {
     if (this.view === 'home' && this.source === 'all') return;
-    if (page.state && 'hubBack' in page.state && page.state.hubBack) {
+    const historyState =
+      browser &&
+      typeof globalThis.history !== 'undefined' &&
+      globalThis.history.state &&
+      typeof globalThis.history.state === 'object'
+        ? (globalThis.history.state as Record<string, unknown>)
+        : null;
+    const hasHubBack = Boolean((page.state && 'hubBack' in page.state && page.state.hubBack) || historyState?.hubBack);
+    if (browser && typeof globalThis.history !== 'undefined' && globalThis.history.length > 1 && hasHubBack) {
       globalThis.history.back();
       return;
     }
@@ -1461,27 +1469,48 @@ export class HubModel {
     return url;
   }
 
+  #isPlayerHistoryState(): boolean {
+    if (!browser || typeof globalThis.history === 'undefined') {
+      return false;
+    }
+    const state = globalThis.history.state as Record<string, unknown> | null;
+    return Boolean(state?.videohubPlayer);
+  }
+
   #pushNavigationUrl(nextUrl: URL): void {
+    const replace = this.#isPlayerHistoryState();
+    const options = replace
+      ? { reset: false, replaceState: true, state: { hubBack: true } }
+      : { reset: false, state: { hubBack: true } };
     try {
-      void Promise.resolve(goto(nextUrl, { reset: false, state: { hubBack: true } })).catch(() => {
-        this.#pushBrowserHistory(nextUrl);
+      void Promise.resolve(goto(nextUrl, options)).catch(() => {
+        this.#pushBrowserHistory(nextUrl, replace);
       });
     } catch {
-      this.#pushBrowserHistory(nextUrl);
+      this.#pushBrowserHistory(nextUrl, replace);
     }
   }
 
-  #pushBrowserHistory(nextUrl: URL): void {
+  #pushBrowserHistory(nextUrl: URL, replace = false): void {
     if (!browser || typeof globalThis.history === 'undefined') {
       return;
     }
-    globalThis.history.pushState(null, '', nextUrl);
+    if (replace) {
+      globalThis.history.replaceState({ hubBack: true }, '', nextUrl);
+      return;
+    }
+    globalThis.history.pushState({ hubBack: true }, '', nextUrl);
   }
 
-  #syncFromUrl(url: URL, clearQuery: boolean): void {
+  #syncFromUrl(url: URL, clearQuery: boolean): boolean {
     const nextView = normalizeView(url.searchParams.get('view'));
     const nextSource = normalizeSource(url.searchParams.get('source'));
     const nextAuthor = nextView === 'author' ? (url.searchParams.get('author') ?? '').trim() : '';
+    const changed = this.view !== nextView || this.source !== nextSource || this.author !== nextAuthor;
+
+    if (!changed) {
+      return false;
+    }
 
     if (browser && window.matchMedia('(max-width: 767px)').matches) this.authorsOpen = false;
     this.view = nextView;
@@ -1490,14 +1519,15 @@ export class HubModel {
     if (clearQuery) {
       this.query = '';
     }
+    return true;
   }
 
   #onPopState = (): void => {
     if (typeof globalThis.location === 'undefined') {
       return;
     }
-    this.#syncFromUrl(new URL(globalThis.location.href), true);
-    if (this.view !== 'settings') {
+    const changed = this.#syncFromUrl(new URL(globalThis.location.href), true);
+    if (changed && this.view !== 'settings') {
       void this.#ensureLibraryLoaded();
     }
   };

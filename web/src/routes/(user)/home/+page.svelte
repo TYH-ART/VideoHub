@@ -26,7 +26,7 @@
 </script>
 
 <HomeShell {hub}>
-  {#if hub.view === 'home'}
+  {#if hub.view === 'home' && hub.source === 'all'}
     {#key hub.homeRevision}<HeroShelf {hub} />{/key}
   {:else if hub.view === 'cinema'}
     <CinemaView {hub} />
@@ -39,7 +39,7 @@
   {:else if hub.view === 'trash'}
     <TrashView {hub} />
   {:else}
-    <LibraryView {hub} />
+    {#key hub.view === 'home' ? hub.source : hub.view}<LibraryView {hub} />{/key}
   {/if}
 </HomeShell>
 

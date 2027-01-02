@@ -55,6 +55,9 @@
   let lastRecordedClipId: string | null = null;
   let lastStepAt = 0;
   let pushedHistory = false;
+  let playerHistoryToken: string | null = null;
+  let savedScrollX = 0;
+  let savedScrollY = 0;
   let unlistenPopstate: (() => void) | undefined;
 
   const HISTORY_THROTTLE_MS = 2000;
@@ -145,52 +148,128 @@
     }
   }
 
-  function popPlayerHistory() {
-    unlistenPopstate?.();
-    unlistenPopstate = undefined;
-    if (!pushedHistory) {
-      return;
-    }
-    pushedHistory = false;
-    try {
-      const state = history.state as Record<string, unknown> | null;
-      if (state?.videohubPlayer) {
-        history.back();
+  function restoreScrollPosition(x: number, y: number) {
+    const apply = () => {
+      try {
+        if (window.scrollX !== x || window.scrollY !== y) {
+          window.scrollTo(x, y);
+        }
+      } catch {
+        return;
       }
-    } catch (error) {
-      const _ = error;
+    };
+    apply();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(apply);
     }
   }
 
-  function returnHome() {
-    if (hub.view === 'home' && hub.source === 'all') {
-      closePlayer();
+  function scheduleScrollRestore(x: number, y: number, awaitPopstate: boolean) {
+    if (awaitPopstate) {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const onPop = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        restoreScrollPosition(x, y);
+      };
+      window.addEventListener('popstate', onPop, { once: true });
+      timer = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        window.removeEventListener('popstate', onPop);
+        restoreScrollPosition(x, y);
+      }, 300);
+    }
+    restoreScrollPosition(x, y);
+  }
+
+  function stripPlayerHistoryState(token: string | null) {
+    try {
+      const state = history.state as Record<string, unknown> | null;
+      if (!state || typeof state !== 'object' || !state.videohubPlayer) {
+        return;
+      }
+      if (token !== null && state.videohubPlayerToken !== undefined && state.videohubPlayerToken !== token) {
+        return;
+      }
+      const nextState = { ...state };
+      delete nextState.videohubPlayer;
+      delete nextState.videohubPlayerToken;
+      history.replaceState(nextState, '');
+    } catch {
       return;
     }
-    if (pushedHistory && history.state?.videohubPlayer) {
-      const state = { ...history.state };
-      delete state.videohubPlayer;
-      history.replaceState(state, '');
-      pushedHistory = false;
+  }
+
+  function popPlayerHistory(restoreScroll = false) {
+    unlistenPopstate?.();
+    unlistenPopstate = undefined;
+    const token = playerHistoryToken;
+    playerHistoryToken = null;
+    if (!pushedHistory || token === null) {
+      if (restoreScroll) {
+        restoreScrollPosition(savedScrollX, savedScrollY);
+      }
+      return;
     }
-    closePlayer();
-    hub.navigate('home');
+    pushedHistory = false;
+    let popped = false;
+    try {
+      const state = history.state as Record<string, unknown> | null;
+      if (state?.videohubPlayer && state?.videohubPlayerToken === token && history.length > 1) {
+        if (restoreScroll) {
+          scheduleScrollRestore(savedScrollX, savedScrollY, true);
+        }
+        history.back();
+        popped = true;
+      }
+    } catch {
+      popped = false;
+    }
+    if (restoreScroll && !popped) {
+      restoreScrollPosition(savedScrollX, savedScrollY);
+    }
   }
 
   function closePlayer() {
     flushSnapshot();
-    popPlayerHistory();
+    popPlayerHistory(true);
+    hub.close();
+  }
+
+  function navigateFromPlayer(run: () => void) {
+    flushSnapshot();
+    unlistenPopstate?.();
+    unlistenPopstate = undefined;
+    const token = playerHistoryToken;
+    const hadPushed = pushedHistory;
+    pushedHistory = false;
+    playerHistoryToken = null;
+    run();
+    if (hadPushed) {
+      stripPlayerHistoryState(token);
+    }
     hub.close();
   }
 
   function jumpToAuthor(author: string) {
-    if (!author) {
+    const target = author.trim();
+    if (!target) {
       return;
     }
-    flushSnapshot();
-    popPlayerHistory();
-    hub.navigate('author', undefined, author);
-    hub.close();
+    if (hub.view === 'author' && hub.author === target) {
+      closePlayer();
+      return;
+    }
+    navigateFromPlayer(() => {
+      hub.navigate('author', undefined, target);
+    });
   }
 
   function stepClip(direction: 'next' | 'prev', cooldownMs = 220) {
@@ -287,7 +366,7 @@
       return;
     }
 
-    popPlayerHistory();
+    popPlayerHistory(true);
     hub.close();
     toastManager.info('已移至回收站');
   }
@@ -311,10 +390,13 @@
   function goToTrashView() {
     clearTimeout(undoTimer);
     undoState = null;
-    flushSnapshot();
-    popPlayerHistory();
-    hub.navigate('trash');
-    hub.close();
+    if (hub.view === 'trash') {
+      closePlayer();
+      return;
+    }
+    navigateFromPlayer(() => {
+      hub.navigate('trash');
+    });
   }
 
   $effect(() => {
@@ -344,31 +426,46 @@
   });
 
   onMount(() => {
+    savedScrollX = window.scrollX;
+    savedScrollY = window.scrollY;
     try {
       const currentState =
         history.state && typeof history.state === 'object' ? (history.state as Record<string, unknown>) : {};
-      if (!currentState.videohubPlayer) {
-        history.pushState({ ...currentState, videohubPlayer: true }, '');
+      const baseState = { ...currentState };
+      const hadStalePlayer = 'videohubPlayer' in baseState || 'videohubPlayerToken' in baseState;
+      delete baseState.videohubPlayer;
+      delete baseState.videohubPlayerToken;
+      if (hadStalePlayer) {
+        history.replaceState(baseState, '');
+      }
+      const token = `${Date.now()}:${Math.random().toString(36).slice(2)}`;
+      history.pushState({ ...baseState, videohubPlayer: true, videohubPlayerToken: token }, '');
+      const nextState = history.state as Record<string, unknown> | null;
+      if (nextState?.videohubPlayer === true && nextState?.videohubPlayerToken === token) {
+        playerHistoryToken = token;
         pushedHistory = true;
       }
-    } catch (error) {
-      const _ = error;
+    } catch {
+      pushedHistory = false;
+      playerHistoryToken = null;
     }
 
     const cleanups: Array<() => void> = [];
 
     unlistenPopstate = on(window, 'popstate', () => {
       const state = history.state as Record<string, unknown> | null;
-      if (!state?.videohubPlayer) {
+      if (!state?.videohubPlayer || (playerHistoryToken !== null && state.videohubPlayerToken !== playerHistoryToken)) {
         pushedHistory = false;
+        playerHistoryToken = null;
         flushSnapshot();
+        restoreScrollPosition(savedScrollX, savedScrollY);
         hub.close();
       }
     });
 
     cleanups.push(
       on(window, 'keydown', (event: KeyboardEvent) => {
-        if(organizer.isOpen || event.defaultPrevented)return;
+        if (organizer.isOpen || event.defaultPrevented) return;
         if (event.metaKey || event.ctrlKey || event.altKey) {
           return;
         }
@@ -434,6 +531,12 @@
 
   onDestroy(() => {
     clearTimeout(undoTimer);
+    if (pushedHistory) {
+      const token = playerHistoryToken;
+      pushedHistory = false;
+      playerHistoryToken = null;
+      stripPlayerHistoryState(token);
+    }
     flushSnapshot();
   });
 
@@ -461,7 +564,6 @@
         {isDouyin}
         {hasCustomCover}
         {capturingCover}
-        onHome={returnHome}
         onClose={closePlayer}
         onStep={(direction) => stepClip(direction, 0)}
         onJumpAuthor={jumpToAuthor}

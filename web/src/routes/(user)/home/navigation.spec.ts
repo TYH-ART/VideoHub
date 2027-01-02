@@ -129,3 +129,21 @@ test('optional entries follow settings and reset to the three defaults', async (
   expect(document.querySelector('aside')).toBeNull();
   hub.destroy();
 });
+
+test('platform tools are available directly in the platform grid', async ({ router }) => {
+  await router.goto('/home?source=douyin');
+  await page.viewport(1888, 800);
+  const hub = new HubModel();
+  await hub.load();
+  const { default: LibraryView } = await import('./LibraryView.svelte');
+  await render(LibraryView, { hub });
+  const panel = page.getByRole('region', { name: '抖音', exact: true });
+  expect(panel.element().getBoundingClientRect().width).toBeGreaterThan(1600);
+  expect(panel.element().textContent).not.toContain('查看全部');
+  for (const label of ['最新入库', '管理', '回收站', '网格视图', '列表视图']) {
+    await expect.element(panel.getByRole('button', { name: label, exact: true })).toBeVisible();
+  }
+  await panel.getByRole('button', { name: '列表视图' }).click();
+  await expect.element(panel.getByRole('button', { name: '列表视图' })).toHaveAttribute('aria-pressed', 'true');
+  hub.destroy();
+});

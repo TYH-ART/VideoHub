@@ -59,7 +59,7 @@
           全部作者
         </button>
       {/if}
-      <div class="mx-auto w-full max-w-[1600px] min-w-0">{@render children?.()}</div>
+      <div class="mx-auto w-full min-w-0">{@render children?.()}</div>
     </main>
   </div>
   <HubNav {hub} section="mobile" />

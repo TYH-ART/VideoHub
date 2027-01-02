@@ -5,13 +5,13 @@
   interface Props {
     label?: string;
     expanded?: boolean;
-    action?: () => void;
+    action?: (event: MouseEvent) => void;
     testId?: string;
   }
 
   let { label = '返回首页', expanded, action, testId = 'hub-mark' }: Props = $props();
   const control =
-    'pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white';
+    'pointer-events-auto flex touch-manipulation size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-white';
 </script>
 
 <div

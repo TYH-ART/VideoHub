@@ -43,7 +43,7 @@
     selected = false,
     selectedClips = [],
     canRemove = true,
-    removeLabel = '移出合集',
+    removeLabel = '移出收藏夹',
     onToggleSelect,
     onRemove,
   }: Props = $props();
@@ -240,7 +240,7 @@
       class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
     >
       <Icon icon={mdiFolderPlusOutline} size="0.9rem" class="text-zinc-200" aria-hidden />
-      <span>加入合集</span>
+      <span>加入收藏夹</span>
     </button>
     <button
       type="button"
@@ -299,7 +299,7 @@
     >
       <span class="flex items-center gap-2">
         <Icon icon={mdiFolderPlusOutline} size="0.9rem" class="text-zinc-200" aria-hidden />
-        <span>加入合集</span>
+        <span>加入收藏夹</span>
       </span>
       {#if albumCount > 0}
         <span class="rounded-full bg-white px-1.5 text-[10px]/4 font-semibold text-zinc-950 tabular-nums">

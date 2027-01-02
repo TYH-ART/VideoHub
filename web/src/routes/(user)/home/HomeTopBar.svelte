@@ -4,20 +4,14 @@
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { Route } from '#lib/route.ts';
   import { Icon } from '@immich/ui';
-  import { mdiClose, mdiMagnify, mdiPlus } from '@mdi/js';
-  import { tick } from 'svelte';
+  import { mdiClose, mdiCloudUploadOutline, mdiMagnify } from '@mdi/js';
+  import { onDestroy, tick } from 'svelte';
   import HomeAccountMenu from './HomeAccountMenu.svelte';
   import HubMark from './HubMark.svelte';
+  import HubNav from './HubNav.svelte';
   import type { HubModel } from './model.svelte.ts';
 
-  interface Props {
-    hub: HubModel;
-    sidebarOpen?: boolean;
-    onToggleSidebar: () => void;
-  }
-
-  let { hub, sidebarOpen = false, onToggleSidebar }: Props = $props();
-
+  let { hub }: { hub: HubModel } = $props();
   let isAccountMenuOpen = $state(false);
   let isMobileSearchOpen = $state(false);
   let mobileSearchInput = $state<HTMLInputElement | undefined>(undefined);
@@ -28,6 +22,7 @@
 
   $effect(() => {
     const currentView = hub.view;
+    if (currentView !== 'home') cancelToggle();
     if (currentView === 'settings') {
       isMobileSearchOpen = false;
     } else if (currentView !== previousView && currentView !== 'library') {
@@ -87,11 +82,40 @@
     }
   }
 
-  function handleToggleSidebarClick() {
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  let beforeClick = false;
+  function cancelToggle() {
+    clearTimeout(pending);
+    pending = undefined;
+  }
+  onDestroy(cancelToggle);
+  function markClick(event: MouseEvent) {
     isAccountMenuOpen = false;
     isMobileSearchOpen = false;
-    if (hub.view === 'home') onToggleSidebar();
-    else hub.navigate('home');
+    if (hub.view !== 'home') {
+      cancelToggle();
+      hub.navigate('home');
+      return;
+    }
+    if (event.detail === 2 || (pending !== undefined && event.detail === 1)) {
+      refresh();
+      return;
+    }
+    beforeClick = hub.authorsOpen;
+    cancelToggle();
+    if (event.detail === 0) {
+      hub.authorsOpen = !beforeClick;
+      return;
+    }
+    pending = setTimeout(() => {
+      if (hub.view === 'home') hub.authorsOpen = !beforeClick;
+      pending = undefined;
+    }, 240);
+  }
+  function refresh() {
+    cancelToggle();
+    hub.authorsOpen = beforeClick;
+    hub.homeRevision++;
   }
 
   function handleToggleAccountMenu() {
@@ -104,13 +128,18 @@
   class="sticky top-0 z-30 shrink-0 border-b border-white/[0.06] bg-[#0a0a0a]/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md"
 >
   <div
-    class="flex h-14 w-full items-center justify-between gap-2 pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:h-16 sm:gap-4 sm:pr-5"
+    class="flex h-14 w-full items-center justify-between gap-2 pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:h-16 sm:gap-3 sm:pr-5 lg:gap-6"
   >
     <HubMark
-      label={hub.view === 'home' ? (sidebarOpen ? '收起侧边栏' : '展开侧边栏') : '返回首页'}
-      expanded={hub.view === 'home' ? sidebarOpen : undefined}
-      action={handleToggleSidebarClick}
+      label={hub.view === 'home'
+        ? hub.authorsOpen
+          ? '收起作者侧栏，双击换一批'
+          : '展开作者侧栏，双击换一批'
+        : '返回首页'}
+      expanded={hub.view === 'home' ? hub.authorsOpen : undefined}
+      action={markClick}
     />
+    <HubNav {hub} section="left" />
     {#if isMobileSearchOpen && canSearch}
       <form
         onsubmit={handleMobileSearchSubmit}
@@ -156,7 +185,7 @@
     {/if}
 
     {#if canSearch}
-      <div class="hidden min-w-0 flex-1 justify-center px-2 sm:flex">
+      <div class="hidden min-w-0 flex-1 justify-center sm:flex">
         <form onsubmit={handleSearchSubmit} class="flex w-full max-w-[520px] items-center" role="search">
           <div
             class="flex h-10 w-full items-center rounded-full border border-white/[0.08] bg-[#18181b] pl-4 pr-1.5 transition focus-within:border-white/40 focus-within:bg-[#1e1e23]"
@@ -191,71 +220,96 @@
       </div>
     {/if}
 
-    <div
-      class={[isMobileSearchOpen && canSearch ? 'hidden sm:flex' : 'flex', 'shrink-0 items-center gap-1.5 sm:gap-3']}
-    >
-      {#if canSearch}
-        <button
-          type="button"
-          aria-label="展开搜索"
-          aria-expanded={isMobileSearchOpen}
-          onclick={openMobileSearch}
-          class={[
-            'flex size-9 shrink-0 items-center justify-center rounded-full border transition active:scale-95 sm:hidden',
-            hasActiveQuery
-              ? 'border-white bg-white text-zinc-950'
-              : 'border-white/10 bg-[#1a1a1e] text-zinc-300 hover:bg-white/12 hover:text-white',
-          ]}
-        >
-          <Icon icon={mdiMagnify} size="1.15rem" aria-hidden />
-        </button>
-
-        <a
-          href="{Route.hub()}?view=import"
-          aria-label="导入"
-          title="导入"
-          onclick={(event) => {
-            event.preventDefault();
-            hub.navigate('import');
-          }}
-          aria-current={hub.view === 'import' ? 'page' : undefined}
-          class={[
-            'inline-flex size-10 shrink-0 items-center justify-center rounded-full border transition hover:bg-white/10',
-            hub.view === 'import'
-              ? 'border-white bg-white text-zinc-950'
-              : 'border-white/10 bg-[#1a1a1e] text-zinc-100 hover:border-white/20 hover:bg-white/14',
-          ]}
-        >
-          <Icon icon={mdiPlus} size="1.35rem" aria-hidden />
-        </a>
-      {/if}
-
-      {#if authManager.authenticated}
-        <div
-          class="relative shrink-0"
-          {@attach clickOutside({
-            onOutclick: () => (isAccountMenuOpen = false),
-            onEscape: () => (isAccountMenuOpen = false),
-          })}
-        >
+    <div class="ml-auto flex items-center gap-3 sm:gap-5">
+      <HubNav {hub} section="right" />
+      <div
+        class={[isMobileSearchOpen && canSearch ? 'hidden sm:flex' : 'flex', 'shrink-0 items-center gap-3 sm:gap-4']}
+      >
+        {#if canSearch}
           <button
             type="button"
-            onclick={handleToggleAccountMenu}
-            aria-label="账号菜单"
-            aria-expanded={isAccountMenuOpen}
-            title="{authManager.user.name} ({authManager.user.email})"
-            class="flex rounded-full ring-1 ring-white/15 transition hover:ring-white/45"
+            aria-label="展开搜索"
+            aria-expanded={isMobileSearchOpen}
+            onclick={openMobileSearch}
+            class={[
+              'flex size-9 shrink-0 items-center justify-center rounded-full border transition active:scale-95 sm:hidden',
+              hasActiveQuery
+                ? 'border-white bg-white text-zinc-950'
+                : 'border-white/10 bg-[#1a1a1e] text-zinc-300 hover:bg-white/12 hover:text-white',
+            ]}
           >
-            {#key authManager.user}
-              <UserAvatar user={authManager.user} size="md" noTitle />
-            {/key}
+            <Icon icon={mdiMagnify} size="1.15rem" aria-hidden />
           </button>
 
-          {#if isAccountMenuOpen}
-            <HomeAccountMenu {hub} onClose={() => (isAccountMenuOpen = false)} />
-          {/if}
-        </div>
-      {/if}
+          <a
+            href="{Route.hub()}?view=import"
+            aria-label="导入"
+            title="导入"
+            onclick={(event) => {
+              event.preventDefault();
+              hub.navigate('import');
+            }}
+            aria-current={hub.view === 'import' ? 'page' : undefined}
+            class="upload-link flex size-10 items-center justify-center text-sky-300 transition-colors hover:text-sky-200"
+          >
+            <Icon icon={mdiCloudUploadOutline} size="1.58rem" aria-hidden />
+          </a>
+        {/if}
+
+        {#if authManager.authenticated}
+          <div
+            class="relative shrink-0"
+            {@attach clickOutside({
+              onOutclick: () => (isAccountMenuOpen = false),
+              onEscape: () => (isAccountMenuOpen = false),
+            })}
+          >
+            <button
+              type="button"
+              onclick={handleToggleAccountMenu}
+              aria-label="账号菜单"
+              aria-expanded={isAccountMenuOpen}
+              title="{authManager.user.name} ({authManager.user.email})"
+              class="account flex rounded-full bg-linear-to-tr from-cyan-400 via-blue-500 to-pink-400 p-[1.5px] transition-transform hover:scale-105"
+            >
+              {#key authManager.user}
+                <span class="flex rounded-full bg-[#101014] p-0.5">
+                  <UserAvatar user={authManager.user} size="sm" noTitle />
+                </span>
+              {/key}
+            </button>
+
+            {#if isAccountMenuOpen}
+              <HomeAccountMenu {hub} onClose={() => (isAccountMenuOpen = false)} />
+            {/if}
+          </div>
+        {/if}
+      </div>
     </div>
   </div>
 </header>
+
+<style>
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .upload-link:hover :global(svg) {
+      animation: hop 0.38s ease-out;
+    }
+  }
+  @keyframes hop {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    38% {
+      transform: translateY(-5px);
+    }
+    72% {
+      transform: translateY(1px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .account:hover {
+      scale: 1;
+    }
+  }
+</style>

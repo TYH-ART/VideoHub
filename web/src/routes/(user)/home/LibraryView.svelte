@@ -472,7 +472,7 @@
             onclick={() => openOrganizerBatch('album')}
             class="rounded-full border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
           >
-            加入合集
+            加入收藏夹
           </button>
 
           <button

@@ -82,7 +82,7 @@
       </button>
       <div>
         <div class="flex items-center gap-2.5">
-          <h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">观看历史</h1>
+          <h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">历史</h1>
           <span class="rounded-full border border-white/10 bg-[#141717] px-2.5 py-0.5 text-xs text-zinc-400 tabular-nums">
             {totalHistoryCount} 条记录
           </span>

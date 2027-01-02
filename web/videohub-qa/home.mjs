@@ -230,15 +230,15 @@ async function navigateHubSection(page, targetView, viewport) {
     const mobileLabel = targetView === 'home' ? '首页' : targetView === 'library' ? '视频库' : '历史';
     const navBtn = page
       .locator('nav[aria-label="手机底栏"]')
-      .getByRole('button', { name: mobileLabel, exact: true })
+      .getByRole('link', { name: mobileLabel, exact: true })
       .first();
     await navBtn.waitFor({ state: 'visible', timeout: 8000 });
     await navBtn.click();
   } else {
-    const desktopLabel = targetView === 'home' ? '首页' : targetView === 'library' ? '视频库' : '观看历史';
+    const desktopLabel = targetView === 'home' ? '首页' : targetView === 'library' ? '视频库' : '历史';
     const navBtn = page
-      .locator('aside[aria-label="侧边导航"]')
-      .getByRole('button', { name: desktopLabel, exact: true })
+      .locator('header:has([data-hub-mark])')
+      .getByRole('link', { name: desktopLabel, exact: true })
       .first();
     await navBtn.waitFor({ state: 'visible', timeout: 8000 });
     await navBtn.click();
@@ -248,7 +248,7 @@ async function navigateHubSection(page, targetView, viewport) {
     await page.locator('main button[aria-haspopup="listbox"]', { hasText: '来源' }).first().waitFor({ state: 'visible', timeout: 10_000 });
     await page.locator('main button[aria-haspopup="listbox"]', { hasText: '喜好' }).first().waitFor({ state: 'visible', timeout: 10_000 });
   } else if (targetView === 'history') {
-    await page.locator('h1', { hasText: '观看历史' }).waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('h1', { hasText: '历史' }).waitFor({ state: 'visible', timeout: 10_000 });
   } else {
     await page.locator('[role="tablist"][aria-label="视频平台"]').waitFor({ state: 'visible', timeout: 10_000 });
   }
@@ -834,10 +834,10 @@ async function run() {
     await desktopPage.waitForURL((url) => url.pathname === '/home', { timeout: 15_000 });
     await assertBrandLoaded(desktopPage, 'desktop-home');
     const desktopAlbumText = (
-      await desktopPage.locator('aside[aria-label="侧边导航"] a[href="/home?view=favorites"]').first().innerText()
+      await desktopPage.locator('header:has([data-hub-mark]) a[href="/home?view=favorites"]').first().innerText()
     ).trim();
-    if (!desktopAlbumText.includes('合集')) {
-      throw new Error(`Expected desktop sidebar label 合集, got "${desktopAlbumText}".`);
+    if (!desktopAlbumText.includes('收藏')) {
+      throw new Error(`Expected desktop sidebar label 收藏, got "${desktopAlbumText}".`);
     }
     await waitForRealCoversLoaded(desktopPage, 'desktop-home', 1);
     await assertNoHorizontalOverflow(desktopPage, 'desktop-home');
@@ -876,8 +876,8 @@ async function run() {
     const mobileCollectionText = (
       await mobilePage.locator('nav[aria-label="手机底栏"] a[href="/home?view=favorites"]').first().innerText()
     ).trim();
-    if (!mobileCollectionText.includes('合集')) {
-      throw new Error(`Expected mobile bottom nav label 合集, got "${mobileCollectionText}".`);
+    if (!mobileCollectionText.includes('收藏')) {
+      throw new Error(`Expected mobile bottom nav label 收藏, got "${mobileCollectionText}".`);
     }
     await waitForRealCoversLoaded(mobilePage, 'mobile-home', 1);
     await assertNoHorizontalOverflow(mobilePage, 'mobile-home');

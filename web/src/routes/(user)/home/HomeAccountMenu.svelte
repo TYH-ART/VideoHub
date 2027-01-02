@@ -63,14 +63,14 @@
       class={[
         'flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition',
         hub.view === 'trash'
-          ? 'bg-white font-medium text-zinc-950'
+          ? 'font-medium text-sky-300'
           : 'text-zinc-200 hover:bg-white/[0.08] hover:text-white',
       ]}
     >
       <Icon
         icon={hub.view === 'trash' ? mdiTrashCan : mdiTrashCanOutline}
         size="1.15rem"
-        class={hub.view === 'trash' ? 'shrink-0 text-zinc-950' : 'shrink-0 text-zinc-400'}
+        class={hub.view === 'trash' ? 'shrink-0 text-sky-300' : 'shrink-0 text-zinc-400'}
         aria-hidden
       />
       <span>回收站</span>
@@ -86,14 +86,14 @@
       class={[
         'flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition',
         hub.view === 'settings'
-          ? 'bg-white font-medium text-zinc-950'
+          ? 'font-medium text-sky-300'
           : 'text-zinc-200 hover:bg-white/[0.08] hover:text-white',
       ]}
     >
       <Icon
         icon={hub.view === 'settings' ? mdiCog : mdiCogOutline}
         size="1.15rem"
-        class={hub.view === 'settings' ? 'shrink-0 text-zinc-950' : 'shrink-0 text-zinc-400'}
+        class={hub.view === 'settings' ? 'shrink-0 text-sky-300' : 'shrink-0 text-zinc-400'}
         aria-hidden
       />
       <span>设置</span>

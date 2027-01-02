@@ -587,7 +587,7 @@
         class="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/8"
       >
         <Icon icon={mdiImageAlbum} size="0.95rem" aria-hidden />
-        <span>加入合集</span>
+        <span>加入收藏夹</span>
       </button>
 
       <button

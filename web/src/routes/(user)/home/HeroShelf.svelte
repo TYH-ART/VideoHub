@@ -46,6 +46,7 @@
 
   let { hub }: Props = $props();
 
+  const shuffle = $derived(display.shuffleHome || hub.homeRevision > 0);
   const ranking = new Map<string, number>();
   function rank(id: string) {
     if (!ranking.has(id)) ranking.set(id, Math.random());
@@ -176,7 +177,7 @@
 
   const searchableClips = $derived.by(() => {
     if (normalizedTerms.length === 0) {
-      return display.shuffleHome && hub.source === 'all'
+      return shuffle && (hub.source === 'all' || hub.homeRevision > 0)
         ? [...visibleClips].sort((a, b) => rank(a.id) - rank(b.id))
         : visibleClips;
     }
@@ -204,10 +205,10 @@
         (isPortraitClip(clip) ? 0 : 3) +
         hub.preference(clip) +
         Number(hub.pinned.includes(resolveAuthor(clip))) +
-        (display.shuffleHome ? rank(clip.id) * 3 : 0),
+        (shuffle ? rank(clip.id) * 3 : 0),
     }));
     scored.sort((a, b) => b.score - a.score);
-    if (display.shuffleHome && scored.length > 1 && scored[0].clip.id === previous) {
+    if (shuffle && scored.length > 1 && scored[0].clip.id === previous) {
       [scored[0], scored[1]] = [scored[1], scored[0]];
     }
     return scored.slice(0, 5).map((entry) => entry.clip);
@@ -489,7 +490,7 @@
 {/snippet}
 
 <div class="space-y-6 pb-8">
-  <nav aria-label="平台切换" class="border-b border-white/8">
+  <nav aria-label="平台切换" class="flex items-center gap-2 border-b border-white/8">
     <div role="tablist" aria-label="视频平台" class="flex scrollbar-hidden items-center gap-3 overflow-x-auto sm:gap-4">
       {#each SOURCE_TABS as tab (tab.id)}
         <button
@@ -500,7 +501,7 @@
           aria-selected={hub.source === tab.id}
           onclick={() => selectSourceTab(tab.id)}
           class={[
-            'relative inline-flex size-11 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white',
+            'relative inline-flex size-11 shrink-0 items-center justify-center transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white',
             hub.source === tab.id ? 'font-semibold text-white' : 'font-medium text-zinc-400 hover:text-zinc-100',
           ]}
         >

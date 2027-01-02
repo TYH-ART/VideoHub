@@ -3,7 +3,7 @@ import { queryClient } from '#lib/queries/client.ts';
 import { getMyPreferencesQuery, getMyUserQuery } from '#lib/queries/user.query.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
-import { afterEach, beforeEach, describe, expect } from 'vitest';
+import { afterEach, beforeEach, describe, expect, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 import OrganizerDialog from './OrganizerDialog.svelte';
@@ -141,12 +141,12 @@ describe('OrganizerDialog', () => {
     await expect.element(page.getByRole('checkbox', { name: /收藏夹乙/ })).toHaveAttribute('aria-checked', 'false');
 
     await page.getByRole('checkbox', { name: /收藏夹乙/ }).click();
-    await page.getByLabelText('新合集名称').fill('新建合集丙');
+    await page.getByLabelText('新收藏夹名称').fill('新建收藏夹丙');
     await page.getByRole('button', { name: '新建' }).click();
     await page.getByRole('button', { name: '确定' }).click();
 
     expect(organizer.isOpen).toBe(false);
-    const albumC = folders.items.find((item) => item.name === '新建合集丙');
+    const albumC = folders.items.find((item) => item.name === '新建收藏夹丙');
     expect(albumC).toBeDefined();
     expect(folders.items.find((item) => item.id === albumAId)?.ids).toContain('a1');
     expect(folders.items.find((item) => item.id === albumBId)?.ids).toContain('a1');
@@ -167,6 +167,25 @@ describe('OrganizerDialog', () => {
 
     expect(folders.items.find((item) => item.id === albumAId)?.ids).toEqual(['a1', 'a2']);
     expect(folders.items.find((item) => item.id === albumBId)?.ids).toEqual(['a1']);
+  });
+
+  test('selects the default and a custom folder in the same dialog', async () => {
+    const hub = new HubModel();
+    const clip = makeClip('dual', '旅途', '作者');
+    clip.asset.isFavorite = false;
+    hub.clips = [clip];
+    const save = vi.spyOn(hub, 'setSaved').mockImplementation(async (target, value) => {
+      target.asset.isFavorite = value;
+    });
+    const id = folders.create('途中');
+    await render(OrganizerDialog, { hub });
+    organizer.open([hub.clips[0]], 'album');
+    await page.getByRole('checkbox', { name: /默认收藏夹/ }).click();
+    await page.getByRole('checkbox', { name: /途中/ }).click();
+    await page.getByRole('button', { name: '确定' }).click();
+    expect(save).toHaveBeenCalledOnce();
+    expect(folders.items.find((folder) => folder.id === id)?.ids).toContain('dual');
+    hub.destroy();
   });
 
   test('renders cleanly on mobile viewport and closes on Escape', async () => {

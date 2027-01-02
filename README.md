@@ -1,11 +1,14 @@
-# VideoHub 1.0.0
+# VideoHub
 
-VideoHub 是基于 [Immich](https://github.com/immich-app/immich) 的个人视频库。在电脑或手机浏览器中浏览本地原片，按平台、作者和合集整理作品。
+VideoHub 是基于 [Immich](https://github.com/immich-app/immich) 的个人视频库。在电脑或手机浏览器中浏览本地原片，按平台、作者和收藏夹整理作品。
 
-[下载正式版](https://github.com/TYH-ART/VideoHub/releases/tag/v1.0.0) · [安装与使用](videohub/START.md) · [完整源码](https://github.com/TYH-ART/VideoHub/tree/v1.0.0)
+[下载 1.0.0 正式版](https://github.com/TYH-ART/VideoHub/releases/tag/v1.0.0) · [安装与使用](videohub/START.md) · [当前源码](https://github.com/TYH-ART/VideoHub/tree/main)
 
-- 首页左上角的彩色 V 可展开或收起侧栏。在刷视频、点播和其他页面点击 V 返回首页。
-- 综合、哔哩哔哩、抖音和 YouTube 使用图标筛选。悬停查看名称，点击右上角加号导入。
+以下功能对应主分支，已发布的 1.0.0 保留原有导航。
+
+- 在首页单击左上角的彩色 V 开合作者侧栏，双击更换推荐。在其他页面单击 V 返回首页。
+- 综合、哔哩哔哩、抖音和 YouTube 使用图标筛选。悬停查看名称，点击右上角的上传图标导入。
+- 在「头像 → 设置 → 外观布局」切换仅文字、仅图标或上图下字。桌面端将鼠标移到「收藏」或「历史」即可预览。
 - 支持刷新推荐、从当前播放帧设置封面、按文件夹归类作者、对照本地索引导出抖音待补链接。
 - 设置、观看进度、目录归类和自选封面保存在当前浏览器中。手机网页版可通过局域网预览。
 

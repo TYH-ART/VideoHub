@@ -56,7 +56,8 @@
   const densityLabel = $derived(`${Number(display.density.toFixed(2))}x`);
 
   const hasCustomDisplay = $derived(
-    display.density !== DEFAULT_DISPLAY_DENSITY ||
+    display.navMode !== 'stacked' ||
+      display.density !== DEFAULT_DISPLAY_DENSITY ||
       display.avatarMode !== DEFAULT_AVATAR_MODE ||
       !display.date ||
       !display.author ||
@@ -80,6 +81,12 @@
       .every((term) => haystack.includes(term));
   }
 
+  const navOptions = [
+    { id: 'text', name: '仅文字' },
+    { id: 'icon', name: '仅图标' },
+    { id: 'stacked', name: '上图下字' },
+  ] as const;
+  const showNavMode = $derived(matchesKeywords('外观布局 导航样式 顶栏 底栏 仅文字 名字 仅图标 上图下字'));
   const showDensityRow = $derived(matchesKeywords('外观布局 布局密度 缩放 列数 每批 加载数量 density'));
   const showAvatarModeRow = $derived(matchesKeywords('外观布局 头像模式 仅真实图片 全部显示 不显示 avatar 头像'));
   const visibleCardFields = $derived(
@@ -89,7 +96,7 @@
   );
   const showAppearanceGroup = $derived(
     (isSearching || activeGroup === 'all' || activeGroup === 'appearance') &&
-      (showDensityRow || showAvatarModeRow || visibleCardFields.length > 0),
+      (showNavMode || showDensityRow || showAvatarModeRow || visibleCardFields.length > 0),
   );
 
   const discoveryOptions = [
@@ -347,6 +354,25 @@
           </div>
 
           <div class="divide-y divide-white/[0.06]">
+            {#if showNavMode}
+              <div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+                <span class="text-sm font-medium">导航样式</span>
+                <div role="group" aria-label="导航样式" class="flex gap-4">
+                  {#each navOptions as opt (opt.id)}
+                    <button
+                      type="button"
+                      aria-pressed={display.navMode === opt.id}
+                      onclick={() => display.setNavMode(opt.id)}
+                      class="border-b-2 py-2 text-sm {display.navMode === opt.id
+                        ? 'border-sky-400 text-sky-300'
+                        : 'border-transparent text-zinc-400 hover:text-white'}"
+                    >
+                      {opt.name}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
             {#if showDensityRow}
               <div class="space-y-3 px-4 py-4 sm:px-5">
                 <div class="flex flex-wrap items-center justify-between gap-2">

@@ -27,7 +27,7 @@
 
   const trimmedName = $derived(name.trim());
   const modalTitle = $derived(
-    mode === 'create' ? '新建合集' : mode === 'rename' ? '修改合集名称' : '删除合集',
+    mode === 'create' ? '新建收藏夹' : mode === 'rename' ? '修改收藏夹名称' : '删除收藏夹',
   );
 
   function handleSubmit(event: SubmitEvent) {
@@ -76,7 +76,7 @@
 
     {#if mode === 'delete'}
       <p class="mt-3 text-sm/relaxed text-zinc-400">
-        确定删除自建合集「<span class="font-medium text-white">{initialName}</span>」吗？该操作仅删除合集，不会删除本地或库中的文件。
+        确定删除自建收藏夹「<span class="font-medium text-white">{initialName}</span>」吗？该操作仅删除收藏夹，不会删除本地或库中的文件。
       </p>
       <div class="mt-5 flex items-center justify-end gap-2.5">
         <button
@@ -98,7 +98,7 @@
       <form class="mt-4 space-y-4" onsubmit={handleSubmit}>
         <div>
           <label for="favorites-folder-name-input" class="mb-1.5 block text-xs font-medium text-zinc-400">
-            合集名称
+            收藏夹名称
           </label>
           <input
             id="favorites-folder-name-input"
@@ -106,7 +106,7 @@
             type="text"
             bind:value={name}
             maxlength={40}
-            placeholder="输入合集名称…"
+            placeholder="输入收藏夹名称…"
             class="w-full rounded-xl border border-white/12 bg-[#0c0d10] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none"
           />
         </div>

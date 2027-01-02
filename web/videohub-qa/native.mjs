@@ -582,7 +582,7 @@ async function run() {
     await desktopPage.waitForURL((url) => url.pathname === '/home', { timeout: 15_000 });
     await assertHomeBrandAndTitle(desktopPage, 'desktop-home');
 
-    const desktopSidebar = desktopPage.locator('aside[aria-label="侧边导航"]');
+    const desktopSidebar = desktopPage.locator('header:has([data-hub-mark])');
     await desktopSidebar.waitFor({ state: 'visible', timeout: 10_000 });
 
     const sidebarVideoHubLink = desktopSidebar.locator('a[href="/videohub"]').first();

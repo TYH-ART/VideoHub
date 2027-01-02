@@ -1,109 +1,49 @@
 <script lang="ts">
-  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import type { Snippet } from 'svelte';
-  import HomeMobileNav from './HomeMobileNav.svelte';
   import HomeSidebar from './HomeSidebar.svelte';
   import HomeTopBar from './HomeTopBar.svelte';
+  import HubNav from './HubNav.svelte';
   import type { HubModel } from './model.svelte.ts';
 
-  interface Props {
-    hub: HubModel;
-    children?: Snippet;
-  }
-
-  let { hub, children }: Props = $props();
-
-  let isDesktopCollapsed = $state(hub.view === 'favorites');
-  let isMobileSidebarOpen = $state(false);
-  let isMobileMoreOpen = $state(false);
-  let previousView = hub.view;
-
+  let { hub, children }: { hub: HubModel; children?: Snippet } = $props();
+  let scroller = $state<HTMLElement>();
   $effect(() => {
-    const currentView = hub.view;
-    if (currentView === previousView) {
-      return;
-    }
-    if (currentView === 'favorites') {
-      isDesktopCollapsed = true;
-    } else if (previousView === 'favorites') {
-      isDesktopCollapsed = false;
-    }
-    isMobileSidebarOpen = false;
-    isMobileMoreOpen = false;
-    previousView = currentView;
+    void hub.view;
+    void hub.homeRevision;
+    void hub.favoriteFolder;
+    scroller?.scrollTo(0, 0);
   });
-
-  $effect(() => {
-    if (!mediaQueryManager.maxMd) {
-      isMobileSidebarOpen = false;
-      isMobileMoreOpen = false;
-    }
-  });
-
-  function handleToggleSidebar() {
-    if (mediaQueryManager.maxMd) {
-      isMobileMoreOpen = false;
-      isMobileSidebarOpen = !isMobileSidebarOpen;
-      return;
-    }
-    isDesktopCollapsed = !isDesktopCollapsed;
-  }
-
-  function handleOpenMobileSidebar() {
-    isMobileMoreOpen = false;
-    isMobileSidebarOpen = true;
-  }
-
-  function handleToggleMobileMore() {
-    isMobileSidebarOpen = false;
-    isMobileMoreOpen = !isMobileMoreOpen;
-  }
-
-  function handleWindowKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Escape') {
-      return;
-    }
-    if (isMobileMoreOpen) {
-      isMobileMoreOpen = false;
-      return;
-    }
-    if (isMobileSidebarOpen) {
-      isMobileSidebarOpen = false;
-    }
-  }
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} />
-
+<svelte:window
+  onkeydown={(event) => {
+    if (
+      event.key === 'Escape' &&
+      hub.view === 'home' &&
+      !hub.selected &&
+      window.matchMedia('(max-width: 767px)').matches
+    )
+      hub.authorsOpen = false;
+  }}
+/>
 <div class="flex h-dvh w-full max-w-full flex-col overflow-hidden bg-[#0a0a0a] text-zinc-100">
-  <HomeTopBar
-    {hub}
-    sidebarOpen={mediaQueryManager.maxMd ? isMobileSidebarOpen : !isDesktopCollapsed}
-    onToggleSidebar={handleToggleSidebar}
-  />
-
-  <div class="flex min-h-0 flex-1 overflow-hidden">
-    <HomeSidebar
-      {hub}
-      collapsed={isDesktopCollapsed}
-      mobileOpen={isMobileSidebarOpen}
-      onCloseMobile={() => (isMobileSidebarOpen = false)}
-    />
-
+  <HomeTopBar {hub} />
+  <div class="relative flex min-h-0 flex-1">
+    {#if hub.view === 'home' && hub.authorsOpen}
+      <button
+        type="button"
+        class="absolute inset-0 z-10 bg-black/60 md:hidden"
+        aria-label="关闭作者侧栏"
+        onclick={() => (hub.authorsOpen = false)}
+      ></button>
+      <HomeSidebar {hub} />
+    {/if}
     <main
-      class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain immich-scrollbar pt-2 pb-[calc(5.25rem_+_env(safe-area-inset-bottom,0px))] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:pb-8"
+      bind:this={scroller}
+      class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain immich-scrollbar pt-2 pb-8 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6"
     >
-      <div class="mx-auto w-full max-w-[1600px] min-w-0">
-        {@render children?.()}
-      </div>
+      <div class="mx-auto w-full max-w-[1600px] min-w-0">{@render children?.()}</div>
     </main>
   </div>
-
-  <HomeMobileNav
-    {hub}
-    moreOpen={isMobileMoreOpen}
-    onToggleMore={handleToggleMobileMore}
-    onCloseMore={() => (isMobileMoreOpen = false)}
-    onOpenSidebar={handleOpenMobileSidebar}
-  />
+  <HubNav {hub} section="mobile" />
 </div>

@@ -1043,7 +1043,7 @@ describe('HubModel', () => {
       }),
     );
 
-    const folderA = folders.create('图文合集');
+    const folderA = folders.create('图文收藏夹');
     folders.add(folderA, ['old-seg-1', 'keep-folder-item']);
     const folderB = folders.create('无旧片段');
     folders.add(folderB, ['keep-folder-item']);

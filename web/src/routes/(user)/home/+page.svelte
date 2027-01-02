@@ -27,7 +27,7 @@
 
 <HomeShell {hub}>
   {#if hub.view === 'home'}
-    <HeroShelf {hub} />
+    {#key hub.homeRevision}<HeroShelf {hub} />{/key}
   {:else if hub.view === 'cinema'}
     <CinemaView {hub} />
   {:else if hub.view === 'import'}

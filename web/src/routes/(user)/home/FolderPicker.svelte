@@ -119,13 +119,13 @@
     event.preventDefault();
     const cleaned = newName.trim();
     if (!cleaned) {
-      createError = '请输入合集名称';
+      createError = '请输入收藏夹名称';
       nameInput?.focus();
       return;
     }
     const createdId = folders.create(cleaned);
     if (!createdId) {
-      createError = '请先登录后再创建合集';
+      createError = '请先登录后再创建收藏夹';
       return;
     }
     draftSelected.add(createdId);
@@ -160,7 +160,7 @@
   >
     <button
       type="button"
-      aria-label="关闭合集选择弹窗"
+      aria-label="关闭收藏夹选择弹窗"
       onclick={onClose}
       class="absolute inset-0 bg-black/72 backdrop-blur-xs"
     ></button>
@@ -177,9 +177,9 @@
             <Icon icon={mdiFolderPlusOutline} size="1.05rem" aria-hidden />
           </span>
           <div class="min-w-0">
-            <h2 id={titleId} class="text-sm font-semibold text-white">加入合集</h2>
+            <h2 id={titleId} class="text-sm font-semibold text-white">加入收藏夹</h2>
             {#if selectedCount > 0}
-              <p class="text-[11px] text-zinc-400">已选 {selectedCount} 个合集</p>
+              <p class="text-[11px] text-zinc-400">已选 {selectedCount} 个收藏夹</p>
             {/if}
           </div>
         </div>
@@ -223,7 +223,7 @@
       <div class="immich-scrollbar min-h-24 flex-1 space-y-1 overflow-y-auto px-3 py-2.5">
         {#if folders.items.length === 0}
           <div class="flex flex-col items-center justify-center py-6 text-center">
-            <p class="text-xs font-medium text-zinc-300">还没有自建合集</p>
+            <p class="text-xs font-medium text-zinc-300">还没有自建收藏夹</p>
             <p class="mt-1 text-[11px] text-zinc-500">在下方输入名称即可创建，与默认收藏相互独立</p>
           </div>
         {:else}
@@ -277,8 +277,8 @@
                 oninput={() => {
                   createError = '';
                 }}
-                placeholder="输入新合集名称"
-                aria-label="新合集名称"
+                placeholder="输入新收藏夹名称"
+                aria-label="新收藏夹名称"
                 class="h-9 min-w-0 flex-1 rounded-lg border border-white/14 bg-zinc-900 px-3 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none"
               />
               <button
@@ -308,7 +308,7 @@
             class="inline-flex h-8 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10 hover:text-white"
           >
             <Icon icon={mdiPlus} size="1rem" aria-hidden />
-            <span>新建合集</span>
+            <span>新建收藏夹</span>
           </button>
         {/if}
       </div>

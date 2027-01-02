@@ -498,7 +498,7 @@
       }}
       class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/8"
     >
-      <span>加入合集</span>
+      <span>加入收藏夹</span>
     </button>
 
     <button

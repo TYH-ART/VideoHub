@@ -344,8 +344,7 @@ async function verifyPlatformFiltersInHome(page, sourceLabel) {
 }
 
 async function verifyPlatformAuthorsInSidebar(page, sourceLabel, requireNonEmpty) {
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
-  const authorSection = sidebar.locator(`section[aria-label="${sourceLabel}作者"]`);
+  const authorSection=page.locator(`aside[aria-label="作者侧栏"] section[aria-label="${sourceLabel}作者"]`);
   await authorSection.waitFor({ state: 'visible', timeout: 6000 });
 
   const authorReady = await waitForCondition(async () => {
@@ -355,7 +354,7 @@ async function verifyPlatformAuthorsInSidebar(page, sourceLabel, requireNonEmpty
     }
     if (!requireNonEmpty) {
       const anyButtonCount = await authorSection.locator('button').count();
-      const emptyVisible = await authorSection.getByText('该平台暂无作者', { exact: true }).isVisible().catch(() => false);
+      const emptyVisible = await authorSection.getByText('暂无匹配作者', { exact: true }).isVisible().catch(() => false);
       if (anyButtonCount > 0 || emptyVisible) {
         return { done: true, count: anyButtonCount, empty: emptyVisible };
       }
@@ -375,8 +374,8 @@ async function verifyHomeSourcesAndTabs(page, shotsDir) {
   await assertNoHorizontalOverflow(page, 'full-home');
   await page.screenshot({ path: path.join(shotsDir, 'full-home.png') });
 
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
-  await sidebar.locator('section[aria-label="置顶作者"]').waitFor({ state: 'visible', timeout: 5000 });
+  const sidebar = page.locator('header:has([data-hub-mark])');
+  await page.locator('aside[aria-label="作者侧栏"] section[aria-label="全部作者"]').waitFor({ state: 'visible', timeout: 5000 });
 
   const tablist = page.locator('[role="tablist"][aria-label="视频平台"]');
   for (const label of ['哔哩哔哩', '抖音', 'YouTube']) {
@@ -424,7 +423,7 @@ async function verifyHomeSourcesAndTabs(page, shotsDir) {
       await pickDialog.getByRole('button', { name: '关闭弹窗', exact: true }).click();
       await pickDialog.waitFor({ state: 'detached', timeout: 5000 });
 
-      await sidebar.getByRole('button', { name: '首页', exact: true }).first().click();
+      await sidebar.getByRole('link', { name: '首页', exact: true }).first().click();
       await tablist.waitFor({ state: 'visible', timeout: 6000 });
     }
   }
@@ -432,7 +431,7 @@ async function verifyHomeSourcesAndTabs(page, shotsDir) {
   const allTab = tablist.getByRole('tab', { name: '综合', exact: true }).first();
   await allTab.click();
   await page.locator('section[aria-label="哔哩哔哩"]').waitFor({ state: 'visible', timeout: 6000 });
-  await sidebar.locator('section[aria-label="置顶作者"]').waitFor({ state: 'visible', timeout: 6000 });
+  await page.locator('aside[aria-label="作者侧栏"] section[aria-label="全部作者"]').waitFor({ state: 'visible', timeout: 6000 });
 }
 
 async function readOverlayVideoState(page) {
@@ -529,7 +528,7 @@ async function verifyHomePlayback(page, baseUrl, shotsDir) {
 }
 
 async function verifyCinema(page, shotsDir) {
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
+  const sidebar = page.locator('header:has([data-hub-mark])');
   const cinemaLink = sidebar.locator('a[href="/home?view=cinema"]').first();
   await cinemaLink.waitFor({ state: 'visible', timeout: 8000 });
   const linkLabel = ((await cinemaLink.innerText()).trim() || (await cinemaLink.getAttribute('title')) || '').trim();
@@ -625,19 +624,19 @@ async function verifyImport(page, shotsDir) {
 }
 
 async function verifyFavorites(page, shotsDir) {
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
+  const sidebar = page.locator('header:has([data-hub-mark])');
   const albumLink = sidebar.locator('a[href="/home?view=favorites"]').first();
   await albumLink.waitFor({ state: 'visible', timeout: 8000 });
   const albumLabel = ((await albumLink.innerText()).trim() || (await albumLink.getAttribute('title')) || '').trim();
-  if (!albumLabel.includes('合集')) {
-    throw new Error(`Expected sidebar collection link label 合集, got "${albumLabel}".`);
+  if (!albumLabel.includes('收藏')) {
+    throw new Error(`Expected sidebar collection link label 收藏, got "${albumLabel}".`);
   }
   await albumLink.click();
-  const albumAside = page.locator('aside[aria-label="收藏与合集列表"]');
+  const albumAside = page.locator('[aria-label="收藏夹列表"]');
   await albumAside.waitFor({ state: 'visible', timeout: 10_000 });
   await albumAside.getByRole('button', { name: /默认收藏/ }).first().waitFor({ state: 'visible', timeout: 5000 });
-  await albumAside.getByText('自建合集', { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
-  await albumAside.getByRole('button', { name: '新建合集', exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('aside[aria-label="作者侧栏"]').waitFor({state:'detached'});
+  await albumAside.getByRole('button', { name: '新建收藏夹', exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
   await page.locator('main h1').first().waitFor({ state: 'visible', timeout: 10_000 });
   await assertNoHorizontalOverflow(page, 'full-favorites');
   await page.screenshot({ path: path.join(shotsDir, 'full-favorites.png') });
@@ -673,14 +672,11 @@ async function selectLibraryDropdownOption(page, triggerPattern, optionText, exp
 }
 
 async function verifyLibraryCount(page, shotsDir) {
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
-  const libraryButton = sidebar
-    .locator('button[title="视频库"]')
-    .or(sidebar.getByRole('button', { name: '视频库', exact: true }))
-    .first();
+  const sidebar = page.locator('header:has([data-hub-mark])');
+  const libraryButton=sidebar.getByRole('link',{name:'视频库',exact:true});
   await libraryButton.waitFor({ state: 'visible', timeout: 8000 });
   await libraryButton.click();
-  await sidebar.locator('button[aria-current="page"]', { hasText: '视频库' }).waitFor({ state: 'visible', timeout: 10_000 });
+  await sidebar.locator('a[aria-current="page"]', { hasText: '视频库' }).waitFor({ state: 'visible', timeout: 10_000 });
   await getLibraryDropdownTrigger(page, '来源').waitFor({ state: 'visible', timeout: 10_000 });
 
   const countResult = await waitForCondition(async () => {
@@ -715,11 +711,9 @@ async function verifyLibraryCount(page, shotsDir) {
 }
 
 async function verifySettings(page, shotsDir) {
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
-  const settingsLink = sidebar
-    .locator('a[title="设置"]')
-    .or(sidebar.getByRole('link', { name: '设置', exact: true }))
-    .first();
+  const sidebar = page.locator('header:has([data-hub-mark])');
+  await sidebar.getByRole('button',{name:'账号菜单'}).click();
+  const settingsLink=sidebar.getByRole('link',{name:'设置',exact:true});
   await settingsLink.waitFor({ state: 'visible', timeout: 8000 });
   await settingsLink.click();
   await page.locator('main h1', { hasText: '设置' }).waitFor({ state: 'visible', timeout: 10_000 });
@@ -775,7 +769,7 @@ async function verifySettings(page, shotsDir) {
 }
 
 async function verifyVideoHubFeed(page, baseUrl, shotsDir) {
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
+  const sidebar = page.locator('header:has([data-hub-mark])');
   await sidebar.locator('a[href="/videohub"]').first().click();
   await page.waitForURL((url) => url.pathname === '/videohub', { timeout: 15_000 });
   await page.locator('[data-testid="videohub-root"]').waitFor({ state: 'visible', timeout: 10_000 });

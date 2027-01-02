@@ -459,6 +459,9 @@ export class HubModel {
   error = $state('');
   query = $state('');
   view = $state<string>('home');
+  authorsOpen = $state(typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
+  homeRevision = $state(0);
+  favoriteFolder = $state('default');
   source = $state<string>('all');
   author = $state<string>('');
   autoNext = $state(false);
@@ -623,6 +626,8 @@ export class HubModel {
 
   navigate(view: string, source?: string, author?: string): void {
     const nextView = normalizeView(view);
+    if (nextView !== 'home') this.homeRevision = 0;
+    if (nextView !== 'home' && browser && window.matchMedia('(max-width: 767px)').matches) this.authorsOpen = false;
     const nextSource = source === undefined ? (nextView === 'author' ? this.source : 'all') : normalizeSource(source);
     const nextAuthor = nextView === 'author' ? (author === undefined ? this.author : author.trim()) : '';
 

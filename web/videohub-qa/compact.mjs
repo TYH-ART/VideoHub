@@ -315,34 +315,9 @@ async function assertNoGalleryOrApiKeys(page, viewport, phase) {
 }
 
 async function assertNavLabels(page, viewport, phase) {
-  if (viewport.width < 768) {
-    const mobileNav = page.locator('nav[aria-label="手机底栏"]');
-    await mobileNav.waitFor({ state: 'visible', timeout: 8000 });
-    const cinemaText = (await mobileNav.locator('a[href="/home?view=cinema"]').first().innerText()).trim();
-    const albumText = (await mobileNav.locator('a[href="/home?view=favorites"]').first().innerText()).trim();
-    if (!cinemaText.includes('影视')) {
-      throw new Error(`Expected mobile cinema nav label 影视 during ${phase}, got "${cinemaText}".`);
-    }
-    if (!albumText.includes('合集')) {
-      throw new Error(`Expected mobile collection nav label 合集 during ${phase}, got "${albumText}".`);
-    }
-    return;
-  }
-
-  const sidebar = page.locator('aside[aria-label="侧边导航"]');
-  await sidebar.waitFor({ state: 'visible', timeout: 8000 });
-  const cinemaLink = sidebar.locator('a[href="/home?view=cinema"]').first();
-  const albumLink = sidebar.locator('a[href="/home?view=favorites"]').first();
-  const trashLink = sidebar.locator('a[href="/home?view=trash"]').first();
-  const cinemaText = ((await cinemaLink.innerText()).trim() || (await cinemaLink.getAttribute('title')) || '').trim();
-  const albumText = ((await albumLink.innerText()).trim() || (await albumLink.getAttribute('title')) || '').trim();
-  if (!cinemaText.includes('影视')) {
-    throw new Error(`Expected sidebar cinema nav label 影视 during ${phase}, got "${cinemaText}".`);
-  }
-  if (!albumText.includes('合集')) {
-    throw new Error(`Expected sidebar collection nav label 合集 during ${phase}, got "${albumText}".`);
-  }
-  await trashLink.waitFor({ state: 'visible', timeout: 5000 });
+  const nav=page.locator(viewport.width<768?'nav[aria-label="手机底栏"]':'header:has([data-hub-mark])');
+  for(const name of ['影视','收藏','历史']) await nav.getByRole('link',{name,exact:true}).waitFor({state:'visible',timeout:8000});
+  if(await page.locator('aside[aria-label="作者侧栏"]').count()) throw new Error('Unexpected author sidebar during '+phase);
 }
 
 async function verifyRedirectAndCapture(page, baseUrl, sourcePath, expectedView, viewport, shotsDir, shotName) {
@@ -358,18 +333,18 @@ async function verifyRedirectAndCapture(page, baseUrl, sourcePath, expectedView,
   if (expectedView === 'favorites') {
     const tempFolderName = 'QA临时收藏分组';
     if (viewport.width < 768) {
-      await page.getByRole('button', { name: '新建合集', exact: true }).first().waitFor({ state: 'visible', timeout: 12_000 });
+      await page.getByRole('button', { name: '新建收藏夹', exact: true }).first().waitFor({ state: 'visible', timeout: 12_000 });
       await page.getByRole('button', { name: /^默认收藏/ }).first().waitFor({ state: 'visible', timeout: 12_000 });
     } else {
-      const albumAside = page.locator('aside[aria-label="收藏与合集列表"]');
+      const albumAside = page.locator('[aria-label="收藏夹列表"]');
       await albumAside.waitFor({ state: 'visible', timeout: 12_000 });
       await albumAside.getByRole('button', { name: /^默认收藏/ }).first().waitFor({ state: 'visible', timeout: 8000 });
-      await albumAside.getByRole('button', { name: '新建合集', exact: true }).first().waitFor({ state: 'visible', timeout: 8000 });
+      await albumAside.getByRole('button', { name: '新建收藏夹', exact: true }).first().waitFor({ state: 'visible', timeout: 8000 });
     }
     const folderTrigger =
       viewport.width < 768
         ? page.getByRole('button', { name: new RegExp(tempFolderName) }).first()
-        : page.locator('aside[aria-label="收藏与合集列表"]').getByRole('button', { name: tempFolderName, exact: true }).first();
+        : page.locator('[aria-label="收藏夹列表"]').getByRole('button', { name: new RegExp(tempFolderName) }).first();
     await folderTrigger.waitFor({ state: 'visible', timeout: 12_000 });
     await folderTrigger.click();
     await page.locator('main h1', { hasText: tempFolderName }).waitFor({ state: 'visible', timeout: 8000 });

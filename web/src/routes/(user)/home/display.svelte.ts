@@ -33,7 +33,9 @@ export type DisplayCardFieldKey = (typeof DISPLAY_CARD_FIELDS)[number]['key'];
 export type DisplayBooleanFieldKey =
   DisplayCardFieldKey | 'cleanStart' | 'shuffleHome' | 'preferUnseen' | 'pauseHistory' | 'confirmRemove';
 
+export type NavMode = 'text' | 'icon' | 'stacked';
 export interface DisplayPrefs {
+  navMode: NavMode;
   density: number;
   date: boolean;
   author: boolean;
@@ -61,6 +63,7 @@ const VALID_AVATAR_MODES = new Set<string>(['images', 'all', 'none']);
 
 function createDefaultPrefs(): DisplayPrefs {
   return {
+    navMode: 'stacked',
     density: DEFAULT_DISPLAY_DENSITY,
     date: true,
     author: true,
@@ -94,6 +97,7 @@ function sanitizeDisplayPrefs(raw: unknown): DisplayPrefs {
   }
   const candidate = raw as Partial<DisplayPrefs>;
   return {
+    navMode: candidate.navMode === 'text' || candidate.navMode === 'icon' ? candidate.navMode : 'stacked',
     density: typeof candidate.density === 'number' ? clampDensity(candidate.density) : defaults.density,
     date: typeof candidate.date === 'boolean' ? candidate.date : defaults.date,
     author: typeof candidate.author === 'boolean' ? candidate.author : defaults.author,
@@ -325,6 +329,14 @@ class DisplayStore {
       return;
     }
     this.#commit(userId, { ...current, density: nextDensity });
+  }
+
+  get navMode(): NavMode {
+    return this.#getActivePrefs().navMode;
+  }
+  setNavMode(navMode: NavMode) {
+    const id = this.#resolveWritableUserId();
+    this.#commit(id, { ...this.#getPrefsForUser(id), navMode });
   }
 
   setAvatarMode(mode: AvatarMode): void {

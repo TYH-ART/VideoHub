@@ -11,11 +11,11 @@
     mdiRefresh,
   } from '@mdi/js';
   import { SvelteSet } from 'svelte/reactivity';
-  import { artwork } from './artwork.svelte.ts';
-  import { display } from './display.svelte.ts';
   import FavoritesCard from './FavoritesCard.svelte';
   import FavoritesFolderModal from './FavoritesFolderModal.svelte';
   import FavoritesPickerModal from './FavoritesPickerModal.svelte';
+  import { artwork } from './artwork.svelte.ts';
+  import { display } from './display.svelte.ts';
   import { folders } from './folders.svelte.ts';
   import {
     getClipTimestamp,
@@ -78,14 +78,14 @@
     return typeof firstSlide === 'string' ? firstSlide.trim() : '';
   }
 
-  let activeKey = $state('default');
+  const activeKey = $derived(hub.favoriteFolder);
   let sortBy = $state<FavoritesSort>('newest');
   let headerCoverFailed = $state(false);
   let sourceFilter = $state<SourceFilter>('all');
   let searchQuery = $state('');
   let visibleLimit = $state(resolveBatchSize());
   let loadMoreSentinel = $state<HTMLDivElement | undefined>(undefined);
-  let sidebarExpanded = $state(true);
+
   let sourceMenuOpen = $state(false);
   let isBatchMode = $state(false);
   let isApplyingBatch = $state(false);
@@ -105,14 +105,14 @@
   const colsXl = $derived(Math.max(3, Math.round(display.columns(4))));
   const cols2xl = $derived(Math.max(3, Math.round(display.columns(5))));
 
-  const visibleHubClips = $derived(hub.clips.filter((clip) => !organizer.hidden(clip.id)));
+  const visibleHubClips = $derived([...hub.clips, ...hub.cinemaClips].filter((clip) => !organizer.hidden(clip.id)));
   const clipById = $derived(new Map(visibleHubClips.map((clip) => [clip.id, clip])));
   const defaultClips = $derived(visibleHubClips.filter((clip) => hub.saved(clip)));
 
   const customFolderCounts = $derived.by(() => {
     const counts = new Map<string, number>();
     for (const folder of folders.items) {
-      if (hub.clips.length === 0) {
+      if (visibleHubClips.length === 0) {
         counts.set(folder.id, folder.ids.filter((id) => !organizer.hidden(id)).length);
       } else {
         let matched = 0;
@@ -132,7 +132,7 @@
 
   $effect(() => {
     if (activeKey !== 'default' && !activeCustomFolder) {
-      activeKey = 'default';
+      hub.favoriteFolder = 'default';
     }
   });
 
@@ -148,9 +148,9 @@
 
   const activeFolderTitle = $derived.by(() => {
     if (activeKey === 'default') {
-      return '默认收藏';
+      return '默认收藏夹';
     }
-    return activeCustomFolder?.name ?? '默认收藏';
+    return activeCustomFolder?.name ?? '默认收藏夹';
   });
 
   const baseFolderClips = $derived.by(() => {
@@ -226,7 +226,7 @@
   const allFilteredSelected = $derived(filteredClips.length > 0 && selectedCount === filteredClips.length);
   const hasActiveFilter = $derived(sourceFilter !== 'all' || Boolean(effectiveQuery));
   const currentSourceLabel = $derived(sourceFilter === 'all' ? '当前' : getSourceLabel(sourceFilter));
-  const singleRemoveLabel = $derived(activeKey === 'default' ? '取消收藏' : '移出合集');
+  const singleRemoveLabel = $derived(activeKey === 'default' ? '取消收藏' : '移出收藏夹');
 
   $effect(() => {
     void activeKey;
@@ -253,8 +253,17 @@
     return () => observer.disconnect();
   });
 
+  $effect(() => {
+    void hub.favoriteFolder;
+    searchQuery = '';
+    sourceFilter = 'all';
+    sortBy = hub.favoriteFolder === 'default' ? 'newest' : 'recent-added-folder';
+    isBatchMode = false;
+    selectedIds.clear();
+    visibleLimit = batchSize;
+  });
   function selectFolder(key: string) {
-    activeKey = key;
+    hub.favoriteFolder = key;
     sortBy = key === 'default' ? 'newest' : 'recent-added-folder';
     selectedIds.clear();
     isBatchMode = false;
@@ -379,7 +388,11 @@
 />
 
 <section class="mx-auto flex w-full max-w-[1480px] min-w-0 flex-col gap-3 px-2.5 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:px-8">
-  <div class="flex min-w-0 items-center gap-1.5 scrollbar-hidden flex-nowrap overflow-x-auto pb-0.5 md:hidden">
+  <div
+    role="group"
+    aria-label="收藏夹列表"
+    class="flex min-w-0 items-center gap-3 overflow-x-auto pb-1 immich-scrollbar"
+  >
     <button
       type="button"
       onclick={() => (folderModal = { mode: 'create' })}
@@ -388,7 +401,7 @@
       <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" />
       </svg>
-      <span>新建合集</span>
+      <span>新建收藏夹</span>
     </button>
 
     <button
@@ -398,11 +411,11 @@
       class={[
         'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition',
         activeKey === 'default'
-          ? 'border-white bg-white text-zinc-950'
-          : 'border-white/10 bg-[#141518] text-zinc-200 hover:border-white/25',
+          ? 'border-sky-400/40 text-sky-300'
+          : 'border-transparent text-zinc-300 hover:text-white',
       ]}
     >
-      <span>默认收藏</span>
+      <span>默认收藏夹</span>
       <span class="opacity-75 tabular-nums">{defaultClips.length}</span>
     </button>
 
@@ -414,8 +427,8 @@
         class={[
           'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition',
           activeKey === folder.id
-            ? 'border-white bg-white text-zinc-950'
-            : 'border-white/10 bg-[#141518] text-zinc-200 hover:border-white/25',
+            ? 'border-sky-400/40 text-sky-300'
+            : 'border-transparent text-zinc-300 hover:text-white',
         ]}
       >
         <span>{folder.name}</span>
@@ -425,120 +438,10 @@
   </div>
 
   <div class="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:gap-5">
-    <aside
-      aria-label="收藏与合集列表"
-      class="hidden w-56 shrink-0 flex-col overflow-hidden rounded-xl border border-white/8 bg-[#121316] md:flex lg:w-60"
-    >
-      <div class="flex flex-col pt-2 pb-1">
-        <button
-          type="button"
-          aria-current={activeKey === 'default' ? 'page' : undefined}
-          onclick={() => selectFolder('default')}
-          class={[
-            'flex items-center justify-between gap-2 px-4 py-2.5 text-left text-sm transition',
-            activeKey === 'default'
-              ? 'bg-white font-medium text-zinc-950'
-              : 'text-zinc-200 hover:bg-white/6',
-          ]}
-        >
-          <span class="flex min-w-0 items-center gap-2.5">
-            <Icon
-              icon={mdiHeart}
-              size="1rem"
-              class={activeKey === 'default' ? 'shrink-0 text-zinc-950' : 'shrink-0 text-zinc-300'}
-              aria-hidden
-            />
-            <span class="truncate">默认收藏</span>
-          </span>
-          <span class={['shrink-0 text-xs tabular-nums', activeKey === 'default' ? 'text-zinc-950/75' : 'text-zinc-400']}>
-            {defaultClips.length}
-          </span>
-        </button>
-      </div>
-
-      <div class="mx-3 border-t border-white/8"></div>
-
-      <button
-        type="button"
-        aria-expanded={sidebarExpanded}
-        onclick={() => (sidebarExpanded = !sidebarExpanded)}
-        class="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
-      >
-        <span>自建合集</span>
-        <Icon
-          icon={mdiChevronDown}
-          size="1rem"
-          class={sidebarExpanded ? 'rotate-180 transition-transform' : 'transition-transform'}
-          aria-hidden
-        />
-      </button>
-
-      {#if sidebarExpanded}
-        <div class="flex flex-col pb-2">
-          <button
-            type="button"
-            onclick={() => (folderModal = { mode: 'create' })}
-            class="flex items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-zinc-200 transition hover:bg-white/6 hover:text-white"
-          >
-            <svg class="size-4 shrink-0 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm9 4v4m-2-2h4" />
-            </svg>
-            <span>新建合集</span>
-          </button>
-
-          {#each folders.items as folder (folder.id)}
-            <div
-              class={[
-                'group/folder flex items-center justify-between gap-1 pr-2 transition',
-                activeKey === folder.id ? 'bg-white text-zinc-950' : 'text-zinc-200 hover:bg-white/6',
-              ]}
-            >
-              <button
-                type="button"
-                aria-current={activeKey === folder.id ? 'page' : undefined}
-                onclick={() => selectFolder(folder.id)}
-                class="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pl-4 text-left text-sm"
-              >
-                <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-                </svg>
-                <span class="truncate font-medium">{folder.name}</span>
-              </button>
-
-              <div class="flex shrink-0 items-center gap-0.5">
-                <button
-                  type="button"
-                  aria-label={`重命名 ${folder.name}`}
-                  onclick={() =>
-                    (folderModal = { mode: 'rename', folderId: folder.id, initialName: folder.name })}
-                  class={[
-                    'hidden size-6 items-center justify-center rounded transition group-hover/folder:flex',
-                    activeKey === folder.id
-                      ? 'text-zinc-950/80 hover:bg-black/10'
-                      : 'text-zinc-400 hover:bg-white/10 hover:text-white',
-                  ]}
-                >
-                  <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z" />
-                  </svg>
-                </button>
-                <span
-                  class={[
-                    'px-1.5 text-xs tabular-nums',
-                    activeKey === folder.id ? 'text-zinc-950/75' : 'text-zinc-400',
-                  ]}
-                >
-                  {customFolderCounts.get(folder.id) ?? 0}
-                </span>
-              </div>
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </aside>
-
     <div class="flex min-w-0 flex-1 flex-col gap-4 rounded-xl border border-white/8 bg-[#121316] p-3 sm:p-5">
-      <div class="flex flex-col gap-3 border-b border-white/8 pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
+      <div
+        class="flex flex-col gap-3 border-b border-white/8 pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-5"
+      >
         <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
           <div class="relative mt-2 w-40 shrink-0 sm:w-48">
             <div
@@ -560,15 +463,30 @@
                   class="size-full object-cover"
                 />
               {:else if coverClip}
-                <div class="flex size-full items-center justify-center bg-linear-to-br from-zinc-800 via-zinc-900 to-zinc-950 p-3 text-center">
+                <div
+                  class="flex size-full items-center justify-center bg-linear-to-br from-zinc-800 via-zinc-900 to-zinc-950 p-3 text-center"
+                >
                   <span class="line-clamp-2 text-xs/snug font-semibold text-white/90">
                     {coverClip.title || '未命名作品'}
                   </span>
                 </div>
               {:else}
-                <div class="flex size-full items-center justify-center bg-linear-to-br from-zinc-800 to-zinc-950 text-zinc-400">
-                  <svg class="size-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+                <div
+                  class="flex size-full items-center justify-center bg-linear-to-br from-zinc-800 to-zinc-950 text-zinc-400"
+                >
+                  <svg
+                    class="size-9"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    aria-hidden="true"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"
+                    />
                   </svg>
                 </div>
               {/if}
@@ -581,7 +499,7 @@
               {#if activeCustomFolder}
                 <button
                   type="button"
-                  aria-label="修改合集名称"
+                  aria-label="修改收藏夹名称"
                   onclick={() =>
                     (folderModal = {
                       mode: 'rename',
@@ -590,14 +508,25 @@
                     })}
                   class="inline-flex items-center gap-1 rounded-md border border-white/12 bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-white/35 hover:text-white"
                 >
-                  <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z" />
+                  <svg
+                    class="size-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z"
+                    />
                   </svg>
                   <span>改名</span>
                 </button>
                 <button
                   type="button"
-                  aria-label="删除合集"
+                  aria-label="删除收藏夹"
                   onclick={() =>
                     (folderModal = {
                       mode: 'delete',
@@ -612,7 +541,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400 tabular-nums">
-              <span>{activeCustomFolder ? '自建合集' : '默认收藏'}</span>
+              <span>{activeCustomFolder ? '自建收藏夹' : '默认收藏夹'}</span>
               <span class="text-zinc-600" aria-hidden="true">·</span>
               <span>作品数：{baseFolderClips.length}</span>
             </div>
@@ -780,7 +709,7 @@
               onclick={() => organizer.open(selectedClips, 'album')}
               class="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              加入合集
+              加入收藏夹
             </button>
 
             <button
@@ -831,7 +760,9 @@
           {/each}
         </div>
       {:else if hub.error && hub.clips.length === 0}
-        <div class="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-500/25 bg-[#151216] py-14 text-center">
+        <div
+          class="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-500/25 bg-[#151216] py-14 text-center"
+        >
           <Icon icon={mdiAlertCircleOutline} size="1.8rem" class="text-rose-400" aria-hidden />
           <p class="text-sm text-zinc-300">{hub.error}</p>
           <button
@@ -844,13 +775,26 @@
           </button>
         </div>
       {:else if filteredClips.length === 0}
-        <div class="flex flex-col items-center justify-center gap-3.5 rounded-xl border border-white/6 bg-[#0d0e11] px-4 py-16 text-center">
+        <div
+          class="flex flex-col items-center justify-center gap-3.5 rounded-xl border border-white/6 bg-[#0d0e11] px-4 py-16 text-center"
+        >
           <div class="flex size-12 items-center justify-center rounded-full bg-white/8 text-zinc-200">
             {#if activeKey === 'default'}
               <Icon icon={mdiHeart} size="1.5rem" aria-hidden />
             {:else}
-              <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+              <svg
+                class="size-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"
+                />
               </svg>
             {/if}
           </div>
@@ -861,7 +805,7 @@
             </h2>
             <p class="text-xs text-zinc-400 sm:text-sm">
               {baseFolderClips.length === 0
-                ? `可以从库中挑选作品加入当前${activeCustomFolder ? '合集' : '默认收藏'}`
+                ? `可以从库中挑选作品加入当前${activeCustomFolder ? '收藏夹' : '默认收藏夹'}`
                 : '试试调整来源筛选或清除搜索关键词'}
             </p>
           </div>

@@ -19,7 +19,9 @@
   import CleanScreenIcon from './CleanScreenIcon.svelte';
   import HubMark from './HubMark.svelte';
   import LibrarySourceIcon from './LibrarySourceIcon.svelte';
+  import { folders } from './folders.svelte.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
+  import { organizer } from './organizer.svelte.ts';
   import { getPlayerSourceMeta } from './player-utils.ts';
 
   interface Props {
@@ -66,8 +68,7 @@
 
   const sourceMeta = $derived(getPlayerSourceMeta(clip.source));
   const preferenceLevel = $derived(hub.preference(clip));
-  const isSaved = $derived(hub.saved(clip));
-  let isSaving = $state(false);
+  const isSaved = $derived(hub.saved(clip) || folders.items.some((folder) => folder.ids.includes(clip.id)));
 
   function toggleLike() {
     hub.setPreference(clip, preferenceLevel === 1 ? 0 : 1);
@@ -75,18 +76,6 @@
 
   function toggleSuperLike() {
     hub.setPreference(clip, preferenceLevel === 2 ? 0 : 2);
-  }
-
-  async function toggleSaved() {
-    if (isSaving) {
-      return;
-    }
-    isSaving = true;
-    try {
-      await hub.setSaved(clip, !isSaved);
-    } finally {
-      isSaving = false;
-    }
   }
 </script>
 
@@ -137,7 +126,7 @@
         data-testid="player-counter"
         class={[
           'hidden rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums sm:inline-flex',
-          isQueue ? 'border-white bg-white text-black' : 'border-white/10 bg-white/6 text-white/75',
+          isQueue ? 'border-sky-400/40 text-sky-300' : 'border-white/10 bg-white/6 text-white/75',
         ]}
       >
         {isQueue ? `队列 ${index + 1} / ${total}` : `${index + 1} / ${total}`}
@@ -204,14 +193,13 @@
     <button
       type="button"
       data-testid="player-save"
-      aria-label={isSaved ? '取消收藏' : '收藏'}
+      aria-label={isSaved ? '管理收藏夹' : '收藏'}
       aria-pressed={isSaved}
-      disabled={isSaving}
-      onclick={() => void toggleSaved()}
+      onclick={() => organizer.open([clip], 'album')}
       class={[
         'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition active:scale-95 disabled:opacity-60',
         isSaved
-          ? 'border-white bg-white text-black'
+          ? 'border-sky-400/40 text-sky-300'
           : 'border-white/12 bg-white/6 text-white/85 hover:border-white/25 hover:bg-white/12',
       ]}
     >

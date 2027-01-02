@@ -53,7 +53,7 @@
   >
     <div class="flex items-center justify-between gap-3">
       <h2 id="favorites-assign-title" class="text-base font-semibold text-white">
-        将 {clipCount} 个作品加入合集
+        将 {clipCount} 个作品加入收藏夹
       </h2>
       <button
         type="button"
@@ -68,7 +68,7 @@
     <div class="immich-scrollbar mt-3.5 max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
       {#if availableFolders.length === 0}
         <p class="rounded-xl border border-white/8 bg-[#0c0d10] px-3 py-4 text-center text-xs text-zinc-400">
-          暂无其他自建合集，可在下方直接新建并加入
+          暂无其他自建收藏夹，可在下方直接新建并加入
         </p>
       {:else}
         {#each availableFolders as folder (folder.id)}
@@ -97,8 +97,8 @@
         type="text"
         bind:value={newFolderName}
         maxlength={40}
-        placeholder="新建合集名称…"
-        aria-label="新建合集名称"
+        placeholder="新建收藏夹名称…"
+        aria-label="新建收藏夹名称"
         class="min-w-0 flex-1 rounded-lg border border-white/12 bg-[#0c0d10] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none sm:text-sm"
       />
       <button

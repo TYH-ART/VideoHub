@@ -145,7 +145,7 @@ describe('CinemaView', () => {
     expect(playQueueSpy.mock.calls[0][0].map((clip) => clip.id)).toEqual(['ep-2', 'ep-3']);
   });
 
-  it('supports shared organizer (合集), display, artwork cover actions, search, and mobile layout', async () => {
+  it('supports shared organizer (收藏夹), display, artwork cover actions, search, and mobile layout', async () => {
     await page.viewport(390, 844);
     const openSpy = vi.fn();
     const captureCoverSpy = vi.fn().mockResolvedValue(true);
@@ -217,10 +217,10 @@ describe('CinemaView', () => {
     await page.getByRole('button', { name: '详情 奥本海默', exact: true }).click();
     await expect.element(page.getByRole('dialog', { name: '奥本海默' })).toBeVisible();
 
-    await expect.element(page.getByRole('button', { name: '加入合集', exact: true })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: '加入收藏夹', exact: true })).toBeVisible();
     await expect.element(page.getByRole('button', { name: '加入相册', exact: true })).not.toBeInTheDocument();
 
-    await page.getByRole('button', { name: '加入合集', exact: true }).click();
+    await page.getByRole('button', { name: '加入收藏夹', exact: true }).click();
     expect(openSpy).toHaveBeenCalledTimes(1);
     expect(openSpy.mock.calls[0][1]).toBe('album');
 

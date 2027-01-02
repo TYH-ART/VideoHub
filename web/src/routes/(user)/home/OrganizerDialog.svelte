@@ -32,6 +32,7 @@
   let draftCreatedAuthors = $state<string[]>([]);
 
   let newAlbumInput = $state('');
+  let savingDefault = $state(false);
   let albumError = $state('');
   let coverFailed = $state(false);
 
@@ -102,7 +103,12 @@
 
   const albumRows = $derived.by(() => {
     const ids = targetIds;
-    return folders.items.map((folder) => {
+    const defaultFolder = {
+      id: 'default',
+      name: '默认收藏夹',
+      ids: [...hub.clips, ...hub.cinemaClips].filter((clip) => hub.saved(clip)).map((clip) => clip.id),
+    };
+    return [defaultFolder, ...folders.items].map((folder) => {
       let matchCount = 0;
       for (const id of ids) {
         if (folder.ids.includes(id)) {
@@ -120,7 +126,7 @@
       } else if (!checked && matchCount > 0) {
         status = '将移出';
       } else if (checked) {
-        status = '已在合集';
+        status = '已在收藏夹';
       }
       return {
         folder,
@@ -141,7 +147,7 @@
     if (action === 'remove') {
       return targetClips.length > 1 ? '批量移至回收站' : '移至回收站';
     }
-    return targetClips.length > 1 ? '批量加入合集' : '加入合集';
+    return targetClips.length > 1 ? '批量加入收藏夹' : '加入收藏夹';
   });
 
   $effect(() => {
@@ -171,6 +177,7 @@
       } else if (organizer.action === 'album') {
         const ids = organizer.clips.map((clip) => clip.id.trim()).filter(Boolean);
         if (ids.length > 0) {
+          if (organizer.clips.every((clip) => hub.saved(clip))) draftSelectedFolders.add('default');
           for (const folder of folders.items) {
             if (ids.every((id) => folder.ids.includes(id))) {
               draftSelectedFolders.add(folder.id);
@@ -273,13 +280,13 @@
     event.preventDefault();
     const cleaned = newAlbumInput.trim();
     if (!cleaned) {
-      albumError = '请输入合集名称';
+      albumError = '请输入收藏夹名称';
       newAlbumRef?.focus();
       return;
     }
     const createdId = folders.create(cleaned);
     if (!createdId) {
-      albumError = '请先登录后再创建合集';
+      albumError = '请先登录后再创建收藏夹';
       return;
     }
     draftTouchedFolders.add(createdId);
@@ -288,10 +295,29 @@
     albumError = '';
   }
 
-  function handleConfirmAlbum() {
+  async function handleConfirmAlbum() {
+    if (savingDefault) return;
+    const version = organizer.openVersion;
+    if (draftTouchedFolders.has('default')) {
+      const desired = draftSelectedFolders.has('default');
+      savingDefault = true;
+      try {
+        for (const clip of targetClips) {
+          if (organizer.openVersion !== version || !organizer.isOpen) return;
+          if (hub.saved(clip) !== desired) await hub.setSaved(clip, desired);
+          if (hub.saved(clip) !== desired) throw new Error();
+        }
+      } catch {
+        albumError = '默认收藏夹更新失败，请重试';
+        return;
+      } finally {
+        savingDefault = false;
+      }
+    }
+    if (organizer.openVersion !== version || !organizer.isOpen) return;
     if (targetIds.length > 0) {
       for (const row of albumRows) {
-        if (row.partial) {
+        if (row.folder.id === 'default' || row.partial || !draftTouchedFolders.has(row.folder.id)) {
           continue;
         }
         if (row.checked) {
@@ -308,10 +334,7 @@
 </script>
 
 {#if isOpen}
-  <div
-    {@attach portalToBody}
-    class="fixed inset-0 z-60 flex items-end justify-center p-0 sm:items-center sm:p-4"
-  >
+  <div {@attach portalToBody} class="fixed inset-0 z-60 flex items-end justify-center p-0 sm:items-center sm:p-4">
     <button
       type="button"
       aria-label="关闭弹窗"
@@ -367,9 +390,9 @@
             {:else if action === 'album'}
               <p class="truncate text-[11px] text-zinc-400">
                 {#if selectedAlbumCount > 0}
-                  已选 {selectedAlbumCount} 个合集 · 取消勾选可移出
+                  已选 {selectedAlbumCount} 个收藏夹 · 取消勾选可移出
                 {:else}
-                  支持多选合集，取消勾选可从指定合集移出
+                  支持多选收藏夹，取消勾选可从指定收藏夹移出
                 {/if}
               </p>
             {:else}
@@ -416,13 +439,17 @@
             </p>
           </div>
           {#if action === 'author' && hasCustomAuthor}
-            <span class="shrink-0 rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-medium text-zinc-200">
+            <span
+              class="shrink-0 rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-medium text-zinc-200"
+            >
               已自定义
             </span>
           {/if}
         </div>
       {:else}
-        <div class="flex items-center justify-between gap-2 border-b border-white/6 bg-white/3 px-4 py-2 text-xs text-zinc-300">
+        <div
+          class="flex items-center justify-between gap-2 border-b border-white/6 bg-white/3 px-4 py-2 text-xs text-zinc-300"
+        >
           <span class="tabular-nums">已选择 {targetClips.length} 个作品</span>
           {#if action === 'author' && customAuthorCount > 0}
             <span class="text-[11px] text-zinc-200 tabular-nums">{customAuthorCount} 个已自定义作者</span>
@@ -432,7 +459,9 @@
 
       {#if action === 'author'}
         <div class="border-b border-white/6 px-4 py-2.5">
-          <div class="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-[#0d1014] px-3 focus-within:border-white/45">
+          <div
+            class="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-[#0d1014] px-3 focus-within:border-white/45"
+          >
             <Icon icon={mdiMagnify} size="0.95rem" class="shrink-0 text-zinc-400" aria-hidden />
             <input
               type="search"
@@ -475,18 +504,14 @@
                 onclick={() => handleSelectAuthor(entry.name)}
                 class={[
                   'flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition active:scale-[0.99]',
-                  selectedAuthor === entry.name
-                    ? 'bg-white text-zinc-950'
-                    : 'text-zinc-200 hover:bg-white/6',
+                  selectedAuthor === entry.name ? 'bg-white text-zinc-950' : 'text-zinc-200 hover:bg-white/6',
                 ]}
               >
                 <span class="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
                     class={[
                       'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                      selectedAuthor === entry.name
-                        ? 'bg-zinc-950 text-white'
-                        : 'bg-white/10 text-zinc-200',
+                      selectedAuthor === entry.name ? 'bg-zinc-950 text-white' : 'bg-white/10 text-zinc-200',
                     ]}
                     aria-hidden="true"
                   >
@@ -497,9 +522,7 @@
                     <span
                       class={[
                         'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium',
-                        selectedAuthor === entry.name
-                          ? 'bg-zinc-900/12 text-zinc-900'
-                          : 'bg-white/12 text-zinc-200',
+                        selectedAuthor === entry.name ? 'bg-zinc-900/12 text-zinc-900' : 'bg-white/12 text-zinc-200',
                       ]}
                     >
                       新建
@@ -592,7 +615,9 @@
             {#if targetClips.length > 1}
               确认将所选的 <span class="font-semibold text-white tabular-nums">{targetClips.length}</span> 个作品移至回收站吗？
             {:else}
-              确认将「<span class="font-semibold text-white">{primaryClip?.title.trim() || '未命名作品'}</span>」移至回收站吗？
+              确认将「<span class="font-semibold text-white">
+                {primaryClip?.title.trim() || '未命名作品'}
+              </span>」移至回收站吗？
             {/if}
           </p>
           <p class="rounded-xl border border-white/8 bg-[#0d1014] px-3.5 py-2.5 text-xs/relaxed text-zinc-400">
@@ -600,7 +625,9 @@
           </p>
 
           {#if targetClips.length > 1}
-            <ul class="max-h-44 divide-y divide-white/6 overflow-y-auto rounded-xl border border-white/8 bg-[#0d1014] immich-scrollbar">
+            <ul
+              class="max-h-44 divide-y divide-white/6 overflow-y-auto rounded-xl border border-white/8 bg-[#0d1014] immich-scrollbar"
+            >
               {#each targetClips as clip (clip.id)}
                 <li class="flex items-center justify-between gap-3 px-3 py-2 text-xs">
                   <span class="min-w-0 truncate font-medium text-zinc-200">{clip.title.trim() || '未命名作品'}</span>
@@ -635,8 +662,8 @@
         <div class="min-h-24 flex-1 space-y-1 overflow-y-auto px-3 py-2.5 immich-scrollbar">
           {#if albumRows.length === 0}
             <div class="flex flex-col items-center justify-center py-6 text-center">
-              <p class="text-xs font-medium text-zinc-300">还没有自定义合集</p>
-              <p class="mt-1 text-[11px] text-zinc-500">在下方输入名称即可创建，同一作品可同时加入多个合集</p>
+              <p class="text-xs font-medium text-zinc-300">还没有自定义收藏夹</p>
+              <p class="mt-1 text-[11px] text-zinc-500">在下方输入名称即可创建，同一作品可同时加入多个收藏夹</p>
             </div>
           {:else}
             {#each albumRows as row (row.folder.id)}
@@ -644,6 +671,7 @@
                 type="button"
                 role="checkbox"
                 aria-checked={row.partial ? 'mixed' : row.checked}
+                disabled={savingDefault}
                 onclick={() => toggleFolder(row.folder.id)}
                 class={[
                   'flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition active:scale-[0.99]',
@@ -667,7 +695,14 @@
                     ]}
                   >
                     {#if row.partial}
-                      <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                      <svg
+                        class="size-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        aria-hidden="true"
+                      >
                         <path stroke-linecap="round" d="M6 12h12" />
                       </svg>
                     {:else}
@@ -718,8 +753,8 @@
                 oninput={() => {
                   albumError = '';
                 }}
-                placeholder="输入新合集名称…"
-                aria-label="新合集名称"
+                placeholder="输入新收藏夹名称…"
+                aria-label="新收藏夹名称"
                 class="h-9 min-w-0 flex-1 rounded-xl border border-white/14 bg-[#0d1014] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none"
               />
               <button
@@ -748,6 +783,7 @@
           </button>
           <button
             type="button"
+            disabled={savingDefault}
             onclick={handleConfirmAlbum}
             class="h-10 flex-1 rounded-xl bg-white px-5 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200 sm:h-9 sm:flex-none"
           >

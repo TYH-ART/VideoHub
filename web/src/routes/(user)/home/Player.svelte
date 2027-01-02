@@ -368,6 +368,7 @@
 
     cleanups.push(
       on(window, 'keydown', (event: KeyboardEvent) => {
+        if(organizer.isOpen || event.defaultPrevented)return;
         if (event.metaKey || event.ctrlKey || event.altKey) {
           return;
         }

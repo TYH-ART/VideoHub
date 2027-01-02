@@ -278,7 +278,7 @@
                 class="inline-flex items-center gap-1 rounded-full border border-white/14 bg-white/[0.05] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/35"
               >
                 <Icon icon={mdiFolderPlusOutline} size="0.9rem" aria-hidden />
-                <span>加入合集</span>
+                <span>加入收藏夹</span>
               </button>
               <button
                 type="button"

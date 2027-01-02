@@ -58,6 +58,7 @@ test('provides default density, avatarMode, linkage booleans, card toggles, colu
   expect(display.density).toBe(1.5);
   expect(display.avatarMode).toBe(DEFAULT_AVATAR_MODE);
   expect(display.avatarMode).toBe('images');
+  expect(display.navMode).toBe('stacked');
   expect(display.cleanStart).toBe(false);
   expect(display.confirmRemove).toBe(true);
   expect(display.date).toBe(true);
@@ -109,6 +110,7 @@ test('persists display settings including avatarMode, cleanStart, and confirmRem
   authManager.setUser(userA);
   display.setDensity(1);
   display.setAvatarMode('all');
+  display.setNavMode('icon');
   display.setField('cleanStart', true);
   display.setField('confirmRemove', false);
   display.setField('date', false);
@@ -117,6 +119,7 @@ test('persists display settings including avatarMode, cleanStart, and confirmRem
 
   expect(display.density).toBe(1);
   expect(display.avatarMode).toBe('all');
+  expect(display.navMode).toBe('icon');
   expect(display.cleanStart).toBe(true);
   expect(display.confirmRemove).toBe(false);
   expect(display.date).toBe(false);
@@ -128,6 +131,7 @@ test('persists display settings including avatarMode, cleanStart, and confirmRem
   authManager.setUser(userB);
   expect(display.density).toBe(1.5);
   expect(display.avatarMode).toBe('images');
+  expect(display.navMode).toBe('stacked');
   expect(display.cleanStart).toBe(false);
   expect(display.confirmRemove).toBe(true);
   expect(display.date).toBe(true);
@@ -142,6 +146,7 @@ test('persists display settings including avatarMode, cleanStart, and confirmRem
   authManager.setUser(userA);
   expect(display.density).toBe(1);
   expect(display.avatarMode).toBe('all');
+  expect(display.navMode).toBe('icon');
   expect(display.cleanStart).toBe(true);
   expect(display.confirmRemove).toBe(false);
   expect(display.date).toBe(false);
@@ -152,12 +157,14 @@ test('persists display settings including avatarMode, cleanStart, and confirmRem
   display.reset();
   expect(display.density).toBe(1.5);
   expect(display.avatarMode).toBe('images');
+  expect(display.navMode).toBe('stacked');
   expect(display.cleanStart).toBe(false);
   expect(display.confirmRemove).toBe(true);
 
   eventManager.emit('AuthLogout');
   expect(display.density).toBe(1.5);
   expect(display.avatarMode).toBe('images');
+  expect(display.navMode).toBe('stacked');
 
   localStorage.clear();
 });
@@ -172,6 +179,7 @@ test('sanitizes invalid avatarMode in localStorage back to images', () => {
 
   expect(display.density).toBe(1.25);
   expect(display.avatarMode).toBe('images');
+  expect(display.navMode).toBe('stacked');
   expect(display.cleanStart).toBe(false);
   expect(display.confirmRemove).toBe(true);
 

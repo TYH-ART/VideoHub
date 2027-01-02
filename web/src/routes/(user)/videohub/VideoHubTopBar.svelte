@@ -85,11 +85,11 @@
           event.stopPropagation();
           isFilterMenuOpen = !isFilterMenuOpen;
         }}
-        class="inline-flex items-center gap-1.5 rounded-full border border-white bg-white px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap text-black shadow-lg transition active:scale-95"
+        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap text-white transition active:scale-95"
       >
         <Icon icon={icons[activeOption.id]} size="1.15rem" aria-hidden />
         {#if getOptionCount(activeOption.id) > 0}
-          <span class="rounded-full bg-black/12 px-1.5 text-[10px]/4 text-black/75 tabular-nums">
+          <span class="px-1.5 text-[10px]/4 text-white/75 tabular-nums">
             {getOptionCount(activeOption.id)}
           </span>
         {/if}
@@ -163,17 +163,17 @@
               controller.selectFilter(option.id);
             }}
             class={[
-              'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-2 text-xs font-medium transition-all duration-200',
+              'inline-flex shrink-0 items-center gap-1 px-2 py-2 text-xs font-medium transition-colors duration-200',
               controller.activeFilter === option.id
-                ? 'border-white bg-white font-semibold text-black shadow-md'
-                : 'border-white/10 bg-white/8 text-white/75 backdrop-blur-md hover:border-white/25 hover:bg-white/14 hover:text-white',
+                ? 'font-semibold text-white'
+                : 'text-white/70 hover:text-white',
             ]}
           >
             <Icon icon={icons[option.id]} size="1.15rem" aria-hidden />
             <span
               class={[
                 'hidden rounded-full px-1.5 text-[10px]/4 xl:inline-flex tabular-nums',
-                controller.activeFilter === option.id ? 'bg-black/12 text-black/75' : 'bg-white/10 text-white/75',
+                controller.activeFilter === option.id ? 'text-white' : 'text-white/70',
               ]}
             >
               {getOptionCount(option.id)}

@@ -7,11 +7,24 @@
 
   let { hub, children }: { hub: HubModel; children?: Snippet } = $props();
   let scroller = $state<HTMLElement>();
+  const isAllHome = $derived(hub.view === 'home' && hub.source === 'all');
+  const canShowAuthorPanel = $derived(hub.hasAuthorPanel || isAllHome);
   onMount(() => {
     const desktop = window.matchMedia('(min-width: 768px)');
-    const syncPanel = () => (hub.authorsOpen = desktop.matches);
+    const syncPanel = () => {
+      hub.authorsOpen = hub.hasAuthorPanel ? desktop.matches : false;
+    };
     desktop.addEventListener('change', syncPanel);
     return () => desktop.removeEventListener('change', syncPanel);
+  });
+  $effect(() => {
+    void hub.view;
+    void hub.source;
+    if (isAllHome) {
+      hub.authorsOpen = false;
+    } else if (hub.hasAuthorPanel) {
+      hub.authorsOpen = window.matchMedia('(min-width: 768px)').matches;
+    }
   });
   $effect(() => {
     void hub.view;
@@ -26,7 +39,7 @@
   onkeydown={(event) => {
     if (
       event.key === 'Escape' &&
-      hub.hasAuthorPanel &&
+      canShowAuthorPanel &&
       !hub.selected &&
       window.matchMedia('(max-width: 767px)').matches
     )
@@ -36,7 +49,7 @@
 <div class="flex h-dvh w-full max-w-full flex-col overflow-hidden bg-[#0a0a0a] text-zinc-100">
   <HomeTopBar {hub} />
   <div class="relative flex min-h-0 flex-1">
-    {#if hub.hasAuthorPanel && hub.authorsOpen}
+    {#if canShowAuthorPanel && hub.authorsOpen}
       <button
         type="button"
         class="absolute inset-0 z-10 bg-black/60 md:hidden"

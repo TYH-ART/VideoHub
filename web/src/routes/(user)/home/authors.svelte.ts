@@ -137,12 +137,12 @@ export function collectUnassignedClips(clips: Clip[], source: string): Clip[] {
 }
 
 export function collectPlatformAuthors(clips: Clip[], source: string): AuthorEntry[] {
-  if (!source || source === 'all') {
+  if (!source) {
     return [];
   }
   const byName = new Map<string, AuthorEntry>();
   for (const clip of clips) {
-    if (clip.source !== source || organizer.hidden(clip.id)) {
+    if ((source !== 'all' && clip.source !== source) || organizer.hidden(clip.id)) {
       continue;
     }
     const name = resolveClipAuthor(clip);
@@ -278,10 +278,13 @@ class AuthorOrderStore {
   }
 
   getSortedAuthors(clips: Clip[], platform: string): AuthorEntry[] {
-    if (!platform || platform === 'all') {
+    if (!platform) {
       return [];
     }
     const authors = collectPlatformAuthors(clips, platform);
+    if (platform === 'all') {
+      return sortPlatformAuthors(authors);
+    }
     return sortPlatformAuthors(authors, this.getPrefs(platform));
   }
 

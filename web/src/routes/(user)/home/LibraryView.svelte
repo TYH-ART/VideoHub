@@ -548,29 +548,6 @@
           {isBatchMode ? '完成' : '管理'}
         </button>
 
-        <button
-          type="button"
-          title="回收站"
-          aria-label="回收站"
-          onclick={() => void hub.navigate('trash')}
-          class="flex size-7.5 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#141717] text-zinc-300 transition hover:border-white/25 hover:text-white sm:size-8"
-        >
-          <svg
-            class="size-3.5 sm:size-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.9"
-            aria-hidden="true"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
-            />
-          </svg>
-        </button>
-
         <div class="flex shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-[#141717] p-0.5">
           <button
             type="button"

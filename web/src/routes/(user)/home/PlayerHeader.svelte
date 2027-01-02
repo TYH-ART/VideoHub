@@ -4,16 +4,11 @@
     mdiAccountOutline,
     mdiBookmark,
     mdiBookmarkOutline,
-    mdiChevronDown,
     mdiChevronRight,
-    mdiChevronUp,
     mdiClose,
     mdiHeart,
     mdiHeartOutline,
-    mdiImageEditOutline,
     mdiInformationOutline,
-    mdiStar,
-    mdiStarOutline,
     mdiTrashCanOutline,
   } from '@mdi/js';
   import CleanScreenIcon from './CleanScreenIcon.svelte';
@@ -27,40 +22,22 @@
   interface Props {
     hub: HubModel;
     clip: Clip;
-    index: number;
-    total: number;
-    isQueue: boolean;
-    canPrev: boolean;
-    canNext: boolean;
     isDouyin: boolean;
-    hasCustomCover?: boolean;
-    capturingCover?: boolean;
     onClose: () => void;
-    onStep: (direction: 'next' | 'prev') => void;
     onJumpAuthor: (author: string) => void;
     onOpenInfo: () => void;
     onCleanScreen: () => void;
-    onCaptureCover?: () => void;
     onRequestTrash: () => void;
   }
 
   let {
     hub,
     clip,
-    index,
-    total,
-    isQueue,
-    canPrev,
-    canNext,
     isDouyin,
-    hasCustomCover = false,
-    capturingCover = false,
     onClose,
-    onStep,
     onJumpAuthor,
     onOpenInfo,
     onCleanScreen,
-    onCaptureCover,
     onRequestTrash,
   }: Props = $props();
 
@@ -70,10 +47,6 @@
 
   function toggleLike() {
     hub.setPreference(clip, preferenceLevel === 1 ? 0 : 1);
-  }
-
-  function toggleSuperLike() {
-    hub.setPreference(clip, preferenceLevel === 2 ? 0 : 2);
   }
 </script>
 
@@ -119,41 +92,6 @@
   {/if}
 
   <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
-    {#if total > 0}
-      <span
-        data-testid="player-counter"
-        class={[
-          'hidden rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums sm:inline-flex',
-          isQueue ? 'border-sky-400/40 text-sky-300' : 'border-white/10 bg-white/6 text-white/75',
-        ]}
-      >
-        {isQueue ? `队列 ${index + 1} / ${total}` : `${index + 1} / ${total}`}
-      </span>
-    {/if}
-
-    <div class="flex items-center gap-1">
-      <button
-        type="button"
-        data-testid="player-prev"
-        aria-label={isQueue ? '上一条队列视频' : '上一条同来源视频'}
-        disabled={!canPrev}
-        onclick={() => onStep('prev')}
-        class="flex size-8 items-center justify-center rounded-full border border-white/12 bg-white/6 text-white/85 transition hover:border-white/35 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-      >
-        <Icon icon={mdiChevronUp} size="1.15rem" aria-hidden />
-      </button>
-      <button
-        type="button"
-        data-testid="player-next"
-        aria-label={isQueue ? '下一条队列视频' : '下一条同来源视频'}
-        disabled={!canNext}
-        onclick={() => onStep('next')}
-        class="flex size-8 items-center justify-center rounded-full border border-white/12 bg-white/6 text-white/85 transition hover:border-white/35 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-      >
-        <Icon icon={mdiChevronDown} size="1.15rem" aria-hidden />
-      </button>
-    </div>
-
     <button
       type="button"
       data-testid="player-like"
@@ -173,23 +111,6 @@
 
     <button
       type="button"
-      data-testid="player-super-like"
-      aria-label={preferenceLevel === 2 ? '取消特别喜欢' : '特别喜欢'}
-      aria-pressed={preferenceLevel === 2}
-      onclick={toggleSuperLike}
-      class={[
-        'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition active:scale-95',
-        preferenceLevel === 2
-          ? 'border-amber-400/70 bg-amber-400/20 text-amber-300 shadow-[0_0_16px_rgba(250,204,21,0.24)]'
-          : 'border-white/12 bg-white/6 text-white/85 hover:border-white/25 hover:bg-white/12',
-      ]}
-    >
-      <Icon icon={preferenceLevel === 2 ? mdiStar : mdiStarOutline} size="1rem" aria-hidden />
-      <span class="hidden md:inline">特别喜欢</span>
-    </button>
-
-    <button
-      type="button"
       data-testid="player-save"
       aria-label={isSaved ? '管理收藏夹' : '收藏'}
       aria-pressed={isSaved}
@@ -204,26 +125,6 @@
       <Icon icon={isSaved ? mdiBookmark : mdiBookmarkOutline} size="1rem" aria-hidden />
       <span class="hidden md:inline">{isSaved ? '已收藏' : '收藏'}</span>
     </button>
-
-    {#if onCaptureCover}
-      <button
-        type="button"
-        data-testid="player-capture-cover"
-        title={hasCustomCover ? '截取当前帧更换封面' : '截取当前帧设为封面'}
-        aria-label={hasCustomCover ? '截取当前帧更换封面' : '截取当前帧设为封面'}
-        disabled={capturingCover}
-        onclick={onCaptureCover}
-        class={[
-          'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50',
-          hasCustomCover
-            ? 'border-white/35 bg-white/14 text-white hover:border-white/55 hover:bg-white/20'
-            : 'border-white/12 bg-white/6 text-white/85 hover:border-white/25 hover:bg-white/12',
-        ]}
-      >
-        <Icon icon={mdiImageEditOutline} size="1rem" aria-hidden />
-        <span class="hidden md:inline">{capturingCover ? '截取中…' : hasCustomCover ? '重截封面' : '设为封面'}</span>
-      </button>
-    {/if}
 
     <button
       type="button"

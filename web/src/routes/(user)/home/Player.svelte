@@ -7,7 +7,6 @@
   import PlayerHeader from './PlayerHeader.svelte';
   import PlayerInfoPanel from './PlayerInfoPanel.svelte';
   import PlayerStage from './PlayerStage.svelte';
-  import { artwork } from './artwork.svelte.ts';
   import { display } from './display.svelte.ts';
   import { info } from './info.svelte.ts';
   import type { Clip, HubModel } from './model.svelte.ts';
@@ -43,7 +42,6 @@
   let isInfoDrawerOpen = $state(false);
   let isCleanScreen = $state(Boolean((display as typeof display & { cleanStart?: boolean }).cleanStart));
   let confirmRemoveOpen = $state(false);
-  let capturingCover = $state(false);
   let undoState = $state<{ clip: Clip; wasQueue: boolean; previousQueue: Clip[] } | null>(null);
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -299,22 +297,6 @@
     isCleanScreen = true;
   }
 
-  async function handleCaptureCover() {
-    if (!clip || capturingCover) {
-      return;
-    }
-    capturingCover = true;
-    try {
-      const source = stageRef?.getCaptureSource() ?? null;
-      const saved = await artwork.captureCover(clip.id, source);
-      if (saved) {
-        toastManager.success('已将当前播放帧设为封面');
-      }
-    } finally {
-      capturingCover = false;
-    }
-  }
-
   function requestTrash() {
     if (!clip) {
       return;
@@ -541,7 +523,6 @@
   });
 
   const footerDuration = $derived(liveDuration > 0 ? liveDuration : (clip?.duration ?? 0));
-  const hasCustomCover = $derived(clip ? Boolean(artwork.cover(clip.id).trim()) : false);
 </script>
 
 {#if clip}
@@ -556,20 +537,11 @@
       <PlayerHeader
         {hub}
         {clip}
-        index={queueState?.index ?? 0}
-        total={queueState?.total ?? 0}
-        {isQueue}
-        {canPrev}
-        {canNext}
         {isDouyin}
-        {hasCustomCover}
-        {capturingCover}
         onClose={closePlayer}
-        onStep={(direction) => stepClip(direction, 0)}
         onJumpAuthor={jumpToAuthor}
         onOpenInfo={() => (isInfoDrawerOpen = true)}
         onCleanScreen={enterCleanScreen}
-        onCaptureCover={() => void handleCaptureCover()}
         onRequestTrash={requestTrash}
       />
     {/if}

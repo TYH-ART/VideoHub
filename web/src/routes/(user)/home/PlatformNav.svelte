@@ -49,13 +49,6 @@
       <span data-nav-hop class="inline-flex items-center justify-center">
         <PlatformIcon source={tab.id} sizeClass="size-5 lg:size-6" />
       </span>
-      <span
-        aria-hidden="true"
-        class={[
-          'pointer-events-none absolute inset-x-1.5 bottom-0.5 h-[2.5px] origin-center rounded-full bg-white transition-all duration-200 ease-out motion-reduce:transition-none',
-          selected ? 'scale-x-100 opacity-100' : 'scale-x-0 opacity-0 group-hover:scale-x-50 group-hover:opacity-35',
-        ]}
-      ></span>
     </button>
   {/each}
 </div>

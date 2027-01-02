@@ -24,12 +24,17 @@ for (const width of [390, 834, 1440]) {
     expect(x + size / 2).toBe(width < 640 ? 32 : 38);
     expect(y + size / 2).toBe(width < 640 ? 28 : 32);
     expect(mark.element().textContent?.trim()).toBe('');
-    const back = vi.spyOn(hub, 'back');
-    await mark.click();
-    expect(back).toHaveBeenCalledOnce();
+    await mark.dblClick();
+    expect(hub.homeRevision).toBe(1);
     expect(navigate).not.toHaveBeenCalled();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     expect(page.getByRole('link', { name: '导入' }).element().textContent?.trim()).toBe('');
+    hub.source = 'bilibili';
+    await tick();
+    const authorsOpen = hub.authorsOpen;
+    await mark.click();
+    expect(hub.authorsOpen).toBe(!authorsOpen);
+    expect(navigate).not.toHaveBeenCalled();
     hub.view = 'library';
     await tick();
 
@@ -45,6 +50,31 @@ for (const width of [390, 834, 1440]) {
     hub.destroy();
   });
 }
+test('V toggles the current platform author panel and refreshes recommendations once on double click', async () => {
+  await page.viewport(1280, 800);
+  const hub = new HubModel();
+  hub.source = 'bilibili';
+  hub.query = '保留筛选';
+  await render(HomeShell, { hub });
+  const mark = page.getByTestId('hub-mark');
+  const panel = page.getByRole('complementary', { name: '作者侧栏' });
+  await expect.element(panel).toBeVisible();
+  await mark.click();
+  await expect.element(panel).not.toBeInTheDocument();
+  await mark.click();
+  await expect.element(panel).toBeVisible();
+  expect(hub.source).toBe('bilibili');
+  expect(hub.query).toBe('保留筛选');
+  hub.navigate('home', 'all');
+  await tick();
+  const before = Boolean(document.querySelector('aside'));
+  await mark.dblClick();
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  expect(hub.homeRevision).toBe(1);
+  expect(Boolean(document.querySelector('aside'))).toBe(before);
+  hub.destroy();
+});
+
 test('keeps accessible names for icon-only platform filters', async ({ router }) => {
   await router.goto('/home');
   const hub = new HubModel();
@@ -140,9 +170,10 @@ test('platform tools are available directly in the platform grid', async ({ rout
   const panel = page.getByRole('region', { name: '抖音', exact: true });
   expect(panel.element().getBoundingClientRect().width).toBeGreaterThan(1600);
   expect(panel.element().textContent).not.toContain('查看全部');
-  for (const label of ['最新入库', '管理', '回收站', '网格视图', '列表视图']) {
+  for (const label of ['最新入库', '管理', '网格视图', '列表视图']) {
     await expect.element(panel.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
+  await expect.element(panel.getByRole('button', { name: '回收站', exact: true })).not.toBeInTheDocument();
   await panel.getByRole('button', { name: '列表视图' }).click();
   await expect.element(panel.getByRole('button', { name: '列表视图' })).toHaveAttribute('aria-pressed', 'true');
   hub.destroy();

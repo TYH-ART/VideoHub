@@ -194,7 +194,7 @@
     return rankHeroClips(candidates, {
       limit: 5,
       preferUnseen: display.preferUnseen,
-      shuffle: display.shuffleHome,
+      shuffle,
       seed: heroVisitSeed,
       recent: heroVisitHistory,
     });

@@ -4,6 +4,7 @@ import { tick } from 'svelte';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import HeroShelf from './HeroShelf.svelte';
+import { display } from './display.svelte.ts';
 import { planDouyin } from './douyin-plan.ts';
 import { folderAuthor, saveRules } from './folder-rules.svelte.ts';
 import { HERO_HISTORY_STORAGE_KEY, readHeroHistory } from './hero-ranking.ts';
@@ -59,9 +60,24 @@ test('keeps a stable hero while recording progress and rotates on refresh', asyn
   await tick();
   expect(leadId()).toBe(first);
   await view.unmount();
-  await render(HeroShelf, { hub });
+  const refreshed = await render(HeroShelf, { hub });
   await tick();
   expect(leadId()).not.toBe(first);
+  await refreshed.unmount();
+  const shuffle = display.shuffleHome;
+  try {
+    display.setField('shuffleHome', false);
+    const fixed = await render(HeroShelf, { hub });
+    await tick();
+    const beforeRefresh = leadId();
+    await fixed.unmount();
+    hub.homeRevision++;
+    await render(HeroShelf, { hub });
+    await tick();
+    expect(leadId()).not.toBe(beforeRefresh);
+  } finally {
+    display.setField('shuffleHome', shuffle);
+  }
   sessionStorage.removeItem(key);
   hub.destroy();
 });
